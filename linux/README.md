@@ -26,3 +26,8 @@
 ## 시험
 `tests/linux` 를 `dotnet publish -r linux-x64` 해서 리눅스에서 `./swifttests [이름 일부]`. 다른 디스크가 있어야 하는 것은 `SWIFT_OTHER`(다른 디스크) · `SWIFT_FAT`(FAT32) · `SWIFT_SMALL`(20 MB) 폴더와, 도중에 죽이기는 `SWIFT_EXE`(앱의 자리)를 줌.
 화면: `dotnet publish -p:NowShot=true` 한 것을 리눅스에서 `--shot <폴더> --scenes command,search-b,bar,plan,…`.
+
+## Windows 판에 있고 아직 없는 것
+휴대폰(adb) · 서버(SFTP · FTP · WebDAV) · 압축 파일을 폴더처럼 열기 · 두 폴더 비교 · 탭과 폴더 나무 · 묶어 보기와 더 많은 열 · 미리보기 그림 · 태그 편집 · 드라이브 포맷 · 검색에서 PDF · hwp 5 의 글과 미디어 정보 · 찾은 목록을 CSV · EFU 로 내보내기 · 체크섬 파일.
+
+**Not there yet, compared with Windows**: phones (adb), servers (SFTP, FTP, WebDAV), opening archives like folders, comparing folders, tabs and the folder tree, grouping and extra columns, thumbnails, tag editing, formatting drives, text inside PDF and hwp 5 files and media details in the search, exporting results as CSV or EFU, checksum files.
