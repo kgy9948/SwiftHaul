@@ -122,15 +122,30 @@ namespace MapNow.Find
     /// <summary>단축키로 뜨는 찾기 막대: 화면 위쪽 가운데의 한 줄과 아래 결과. Enter 열기 · Ctrl+Enter 폴더 · Tab 큰 창(A) / 자세히(B) · Esc 닫기</summary>
     sealed class QuickBar : Window
     {
-        const int Rows = 8; readonly bool _b = Modes.LineUp; readonly TextBox _box; readonly LineField _field; readonly LineList _lines; readonly StackPanel _rows = new(); readonly TextBlock _foot; readonly Border _info; List<Found> _l = new(); int _sel, _gen; CancellationTokenSource _cts; bool _gone, _up; static QuickBar _now;
-        public static void Toggle() { if (_now != null) { _now.Bye(); return; } _now = new QuickBar(); _now.Show(); _now.Activate(); }
+        const int Rows = 8; readonly bool _b = Modes.LineUp; readonly TextBox _box; readonly LineField _field; readonly LineList _lines; readonly StackPanel _rows = new(); readonly TextBlock _foot; readonly Border _info; List<Found> _l = new(); int _sel, _gen; CancellationTokenSource _cts; bool _gone, _up; static QuickBar _now, _spare; static int _prep; readonly object _made = Look0; string _start;
+        /// <summary>막대의 모양을 정하는 것: 하나라도 바뀌면 미리 만들어 둔 것을 버림</summary>
+        static object Look0 => (T.Cur, I18n.En, Modes.LineUp, NowApp.Font, T.FontSize);
+        public static void Toggle() => Toggle(null);
+        /// <summary>막대를 열거나 닫음. start = 누른 데스크톱이 준 표 (창을 앞으로 가져올 권리)</summary>
+        public static void Toggle(string start)
+        {
+            if (_now != null) { _now.Bye(); return; } var b = _spare; _spare = null; _prep++; if (b != null && !b._made.Equals(Look0)) { b.Close(); b = null; }
+            _now = b ??= new QuickBar(); b._start = start ?? NowApp.LastStart; RunLog.Load(); Hub.Start().Fresh(); Task.Run(Programs.All); b.Show(); b.Activate();
+        }
+        /// <summary>단축키를 쓰는 사람에게는 다음 막대를 보이지 않게 미리 만들어 둠: 처음 누를 때도 · 오래 쉰 뒤에도 바로 뜨게. 막대는 한 번 쓰고 버리므로 앞에서 친 것이 남지 않음</summary>
+        public static async void Prepare(int wait)
+        {
+            int g = ++_prep; await Task.Delay(wait); if (g != _prep || _now != null || !Hotkey.On || Shot.On) return; if (_spare != null) { if (_spare._made.Equals(Look0)) return; _spare.Close(); _spare = null; }
+            try { var b = new QuickBar(); b.Measure(new Size(b.Width, 600)); b.Arrange(new Rect(b.DesiredSize)); if (!_drawn && b.DesiredSize is { Width: > 0, Height: > 0 } z) { _drawn = true; using var one = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)z.Width, (int)z.Height)); one.Render((Visual)b.Content); } _ = Task.Run(() => { RunLog.Load(); Programs.All(); }); _spare = b; } catch (Exception ex) { Kit.Log("막대 준비: " + ex.Message); }
+        }
+        static bool _drawn; static QuickBar() => T.Changed += () => Prepare(800);
         public QuickBar()
         {
-            RunLog.Load(); Hub.Start().Fresh(); Task.Run(Programs.All); Title = I18n.T("찾기 막대"); Icon = NowApp.Icon; WindowDecorations = WindowDecorations.None; ShowInTaskbar = false; Topmost = true; CanResize = false; Width = _b ? 860 : 700; SizeToContent = SizeToContent.Height; Background = T.Surface; FontFamily = NowApp.Font; WindowStartupLocation = WindowStartupLocation.Manual;
+            Title = I18n.T("찾기 막대"); Icon = NowApp.Icon; WindowDecorations = WindowDecorations.None; ShowInTaskbar = false; Topmost = true; CanResize = false; Width = _b ? 860 : 700; SizeToContent = SizeToContent.Height; Background = T.Surface; FontFamily = NowApp.Font; WindowStartupLocation = WindowStartupLocation.Manual;
             _foot = new TextBlock { FontSize = T.Small, Foreground = T.SubText, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(12, 5, 12, 6), TextTrimming = TextTrimming.CharacterEllipsis }; var foot = new Border { Background = T.Surface2, Child = _foot, IsVisible = false }; _footBar = foot; var g = new StackPanel(); _info = new Border { Background = T.Surface2, Padding = new Thickness(16, 10), IsVisible = false, BorderBrush = T.Border, BorderThickness = new Thickness(0, 1, 0, 0) };
             if (_b) { _lines = new LineList { Wide = false, RowH = 40, Size = 16, Height = 0 }; _field = new LineField(_lines, new QOpt(), 20, "찾기") { Height = 58 }; _box = _field.Box; g.Children.Add(_field); g.Children.Add(_lines); _field.Said += Look; _lines.Opened += f => Go(f, false); _lines.SelChanged += () => { _sel = _lines.Sel; Info(); }; }
             else { _box = new TextBox { FontSize = 20, Height = 56, Padding = new Thickness(6, 0), VerticalContentAlignment = VerticalAlignment.Center, Background = T.Clear, BorderThickness = new Thickness(0), Foreground = T.Text, CaretBrush = T.Accent, PlaceholderText = I18n.T("찾기"), Resources = { ["TextControlBackgroundFocused"] = T.Clear, ["TextControlBackgroundPointerOver"] = T.Clear, ["TextControlBorderThemeThicknessFocused"] = new Thickness(0) } }; var i = new TIcon("search", 22, T.SubText) { Margin = new Thickness(18, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(i, Dock.Left); g.Children.Add(new DockPanel { Children = { i, _box } }); g.Children.Add(_rows); _box.TextChanged += (s, e) => Look(); }
-            g.Children.Add(_info); g.Children.Add(foot); Content = new Border { BorderBrush = T.InputBorder, BorderThickness = new Thickness(1), Child = g }; AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel); Opened += (s, e) => { Place(); if (NowApp.LastStart != null) X11Help.Front(this, NowApp.LastStart); Activate(); _box.Focus(); Dispatcher.UIThread.Post(() => { Activate(); _box.Focus(); _up = true; }, DispatcherPriority.Background); }; Deactivated += (s, e) => { if (_up && !Shot.On) Bye(); }; Closed += (s, e) => { _cts?.Cancel(); if (_now == this) _now = null; RunLog.Save(); };
+            g.Children.Add(_info); g.Children.Add(foot); Content = new Border { BorderBrush = T.InputBorder, BorderThickness = new Thickness(1), Child = g }; AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel); Opened += (s, e) => { Place(); if (_start != null) X11Help.Front(this, _start); Activate(); _box.Focus(); Dispatcher.UIThread.Post(() => { Activate(); _box.Focus(); _up = true; }, DispatcherPriority.Background); }; Deactivated += (s, e) => { if (_up && !Shot.On) Bye(); }; Closed += (s, e) => { _cts?.Cancel(); if (_now != this) return; _now = null; RunLog.Save(); Prepare(400); };
         }
         readonly Border _footBar; void Place() { var s = Screens.ScreenFromWindow(this) ?? Screens.Primary; if (s == null) return; var a = s.WorkingArea; Position = new PixelPoint(a.X + (int)(a.Width - Width * s.Scaling) / 2, a.Y + a.Height / 5); }
         void Bye() { if (_gone) return; _gone = true; Close(); } public void Say(string s) => _box.Text = s;
@@ -138,7 +153,7 @@ namespace MapNow.Find
         {
             _cts?.Cancel(); string q = (_b ? _field.Text : _box.Text ?? "").Trim(); int g = ++_gen; if (q.Length == 0) { Put(new(), null, ""); return; } var c = _cts = new CancellationTokenSource(); var h = Finder.Demo ?? Hub.Start(); Task.Run(() =>
             {
-                try { var l = new List<Found>(); if (Calc.Try(q) is { } v) l.Add(new Found { Kind = "calc", Key = "calc", Name = "= " + v, Icon = "plus", Folder = I18n.T("Enter 를 누르면 답을 복사합니다"), Open = () => _ = Copy_(v) }); if (Finder.Demo == null) l.AddRange(Programs.Find(q, 3)); l.AddRange(Finder.Best(h, q, c.Token, Rows)); var show = Query.Parse(q, new QOpt()); Dispatcher.UIThread.Post(() => { if (g == _gen) Put(l.Take(Rows).ToList(), show, q); }); } catch (OperationCanceledException) { } catch (QueryError) { } catch (Exception ex) { Kit.Log("막대: " + ex); }
+                try { var l = new List<Found>(); if (Calc.Try(q) is { } v) l.Add(new Found { Kind = "calc", Key = "calc", Name = "= " + v, Icon = "plus", Folder = I18n.T("Enter 를 누르면 답을 복사합니다"), Open = () => _ = Copy_(v) }); if (Finder.Demo == null) l.AddRange(Programs.Find(q, 3)); l.AddRange(Finder.Best(h, q, c.Token, Rows)); var show = Query.Parse(q, new QOpt()); Dispatcher.UIThread.Post(() => { if (g == _gen) Put(l.Take(Rows).ToList(), show, q); }); } catch (OperationCanceledException) { } catch (AggregateException a) when (a.Flatten().InnerExceptions.All(x => x is OperationCanceledException)) { } catch (QueryError) { } catch (Exception ex) { Kit.Log("막대: " + ex); }
             });
         }
         async Task Copy_(string s) { await Board.Text((Visual)MainWindow.I ?? this, s); }

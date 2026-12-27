@@ -1,6 +1,7 @@
 // 어디서나 찾기 막대를 부르는 단축키. X11 에서는 직접 잡고, Wayland 에서는 데스크톱 포털(GlobalShortcuts)에 부탁함 (KDE · GNOME 48 이상 · Hyprland). 둘 다 안 되면 데스크톱의 단축키 설정에 넣을 명령을 알려 줌
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -12,15 +13,46 @@ using Tmds.DBus.Protocol;
 
 namespace MapNow
 {
+    /// <summary>데스크톱의 단축키가 부를 작은 명령. 켜져 있는 앱에 D-Bus 로 바로 말해 .NET 을 새로 켜지 않음 (몇 ms). 앱이 꺼져 있을 때만 앱을 켬</summary>
+    sealed class BarCall : IPathMethodHandler
+    {
+        const string Name = "labs.namu.SwiftHaul"; public static string Script => System.IO.Path.Combine(Kit.DataHome, "SwiftHaul", "bar"); static DBusConnection _c;
+        public string Path => "/bar"; public bool HandlesChildPaths => false;
+        /// <summary>단축키를 켠 사람에게만 만들고, 한 번 만든 뒤에는 앱의 자리가 바뀌어도 맞게 고침</summary>
+        public static async Task Start()
+        {
+            try
+            {
+                if (Shot.On || !Hotkey.On && !File.Exists(Script)) return; string t = Text(); if (!File.Exists(Script) || File.ReadAllText(Script) != t) { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Script)); string p = Script + ".part"; File.WriteAllText(p, t); File.SetUnixFileMode(p, (UnixFileMode)0x1ED); File.Move(p, Script, true); }
+                if (_c != null || DBusAddress.Session is not { } addr) return; var c = _c = new DBusConnection(addr); await c.ConnectAsync(); c.AddMethodHandler(new BarCall()); await c.TryRequestNameAsync(Name, RequestNameOptions.None);
+            }
+            catch (Exception ex) { _c = null; Kit.Log("작은 명령: " + ex.Message); }
+        }
+        static string Text() => "#!/bin/sh\n# SwiftHaul: opens the search bar. Asks the running app over D-Bus; starts the app only when it is not running.\n"
+            + "s=${DESKTOP_STARTUP_ID:-$XDG_ACTIVATION_TOKEN}; n=" + Name + "\n"
+            + "if command -v dbus-send >/dev/null 2>&1; then dbus-send --session --print-reply --reply-timeout=2000 --dest=$n /bar $n.Bar \"string:$s\" >/dev/null 2>&1 && exit 0\n"
+            + "elif command -v busctl >/dev/null 2>&1; then busctl --user --timeout=2 call $n /bar $n Bar s \"$s\" >/dev/null 2>&1 && exit 0\n"
+            + "elif command -v gdbus >/dev/null 2>&1; then gdbus call --session --timeout 2 --dest $n --object-path /bar --method $n.Bar \"'$s'\" >/dev/null 2>&1 && exit 0\nfi\n"
+            + "exec '" + Kit.LaunchPath.Replace("'", "'\\''") + "' --bar\n";
+        public ValueTask HandleMethodAsync(MethodContext m)
+        {
+            if (m.Request.InterfaceAsString == Name && m.Request.MemberAsString == "Bar" && m.Request.SignatureAsString == "s")
+            {
+                string s = m.Request.GetBodyReader().ReadString(); Dispatcher.UIThread.Post(() => Find.QuickBar.Toggle(s.Length > 0 ? s : null), DispatcherPriority.Input); using var w = m.CreateReplyWriter(""); m.Reply(w.CreateMessage());
+            }
+            return default;
+        }
+    }
+
     static class Hotkey
     {
         public static string Key { get => Kit.Get("bar.key", "Ctrl+Alt+F"); set => Kit.Set("bar.key", value); } public static bool On { get => Kit.GetBool("bar.on", false); set => Kit.Set("bar.on", value); } public static event Action Changed;
         /// <summary>지금 어떻게 되어 있는지 (설정에 보임)</summary>
-        public static string State { get; private set; } = ""; public static bool Works { get; private set; } public static string Command => (Kit.LaunchPath.Contains(' ') ? "'" + Kit.LaunchPath + "'" : Kit.LaunchPath) + " --bar";
+        public static string State { get; private set; } = ""; public static bool Works { get; private set; } public static string Command { get { string s = File.Exists(BarCall.Script) ? BarCall.Script : Kit.LaunchPath; return (s.Contains(' ') ? "'" + s + "'" : s) + (s == BarCall.Script ? "" : " --bar"); } }
         public static bool Wayland => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland";
         static Action _stop; static int _gen;
         static void Set(bool ok, string s) { Works = ok; State = s; Kit.Log("단축키: " + s); Dispatcher.UIThread.Post(() => Changed?.Invoke()); }
-        public static void Apply() { _stop?.Invoke(); _stop = null; int g = ++_gen; if (!On) { Works = false; State = ""; Changed?.Invoke(); return; } if (Wayland) Task.Run(() => Portal(g)); else X11(g); }
+        public static void Apply() { _stop?.Invoke(); _stop = null; int g = ++_gen; Task.Run(BarCall.Start); Find.QuickBar.Prepare(1500); if (!On) { Works = false; State = ""; Changed?.Invoke(); return; } if (Wayland) Task.Run(() => Portal(g)); else X11(g); }
         static void Hit() => Dispatcher.UIThread.Post(Find.QuickBar.Toggle);
 
         // ── X11 ──

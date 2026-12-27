@@ -121,6 +121,7 @@ udisks2 가 없어 꺼낼 수 없습니다. 파일 관리자에서 꺼내 주세
 대상 폴더 자신이라 건너뜀: {0}	Skipped, it is the target folder itself: {0}
 대소문자만 다른 폴더를 하나로 합침: {0}	Folders that differ only in upper and lower case were merged: {0}
 장치 · 소켓은 복사하지 않고 그대로 둠: {0}	Devices and sockets are not copied, left alone: {0}
+대상의 링크를 지나 그 너머의 폴더에 넣음: {0}	Copied through a link in the target, into the folder it points to: {0}
 대상의 같은 이름이 다른 폴더를 가리키는 링크라 건드리지 않았습니다	The target has a link to another folder under this name, left alone
 같은 이름의 폴더가 있어 파일을 놓을 수 없음	A folder with this name is in the way
 FAT32 는 4 GB 넘는 파일을 담을 수 없습니다 — USB · SD 카드를 exFAT 로 포맷하세요.	FAT32 can't store files over 4 GB. Format the USB drive or SD card as exFAT.

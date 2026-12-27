@@ -7,12 +7,26 @@
 - 절전 · 잠금에서 돌아왔을 때와 가끔(10분, 배터리로 쓸 때는 30분에 한 번) 필요한 것만 다시 불러 두어 오래 쉰 뒤에도 늦지 않게 합니다. 전체 화면 게임 중에는 하지 않습니다
 - 글꼴이 많이 설치된 PC 에서 앱이 조금 더 빨리 켜집니다
 
+**리눅스**
+- 찾기 막대를 보이지 않게 미리 만들어 두어 처음 누를 때도 바로 뜹니다. 단축키를 데스크톱 설정에 직접 넣는 경우(포털이 없는 Wayland)에는 앱을 새로 켜지 않는 작은 명령을 씁니다: 잰 값 0.15 ~ 0.2초 → 0.03초 아래. **설정 → 찾기 막대에 나오는 새 명령으로 바꿔 넣어 주세요** (전의 명령도 됩니다)
+- 켤 때 나오는 로고에 흰 줄이 뒤엉켜 보이던 것, KDE Plasma 의 작업 표시줄과 앱 메뉴에 아이콘이 비어 보이던 것을 고쳤습니다
+- 글자 칸에 커서가 있는 동안 CPU 를 2% 쯤 쓰던 것을 고쳤습니다. 한글 입력기(ibus · fcitx)를 데스크톱이 알려 주지 않아도 찾습니다
+- 복사가 대상의 링크를 지나 들어가면 알려 줍니다. 1.10.1 의 파일을 잃을 수 있던 문제들은 리눅스 판에는 없었습니다
+- rpm 은 `sudo dnf install ./파일.rpm`
+
 ---
 - **The first press of the search hotkey after the start showed the bar or window 0.3 to 0.5 seconds late.** It now opens at once the first time too (measured: under 0.05 seconds). It is made ready out of sight shortly after the start
 - If you press before that is done, its place shows first, and what you type goes into the bar, not into the program behind
 - While the index is still being opened the bar says so, and what you typed is searched as soon as it is ready
 - After sleep or unlocking, and now and then (every 10 minutes, 30 on battery), only what is needed is loaded again, so that it isn't late after a long rest. Not while a full-screen game runs
 - The app starts a little faster on PCs with many fonts installed
+
+**Linux**
+- The search bar is made ready out of sight, so it opens at once, also the first time. Where you enter the shortcut in the desktop's own settings (Wayland without the portal), a small command now asks the running app instead of starting a new one: 0.15 to 0.2 seconds before, under 0.03 now. **Please enter the new command shown under Settings, Search bar** (the old one still works)
+- The logo at start is no longer a tangle of white lines, and the icon no longer stays empty in the KDE Plasma task bar and app menu
+- A window with the cursor in a text box no longer uses about 2% CPU. The input method (ibus, fcitx) is found even if the desktop does not announce it
+- A copy that goes through a link in the target now says so. The faults of 1.10.1 that could lose files were not in the Linux version
+- For the rpm: `sudo dnf install ./file.rpm`
 
 ## 1.10.1 (2026-12-26) — 파일을 잃을 수 있던 문제들 · Faults that could lose files
 **미러, '바뀐 것만' 이동, ADB 로 휴대폰에서 옮기기를 쓴다면 꼭 업데이트해 주세요.**

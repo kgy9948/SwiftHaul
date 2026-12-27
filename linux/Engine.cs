@@ -156,6 +156,7 @@ namespace MapNow
             {
                 bool made = Sys.Mkdir(dst, 0x1C0); if (!made && Nix.Stat(dst, true) is not { IsDir: true }) { c.Torn = true; c.Fail(src, dst, I18n.T("같은 이름의 파일이 있어 폴더를 만들 수 없음")); return false; }
                 if (!made && c.S.Mirror && Nix.Stat(dst) is { IsLink: true }) { c.Torn = true; c.Fail(src, dst, I18n.T("대상의 같은 이름이 다른 폴더를 가리키는 링크라 건드리지 않았습니다")); return false; }   // 미러가 링크 너머의 것을 치우지 않게
+                if (!made && !c.S.Mirror && Nix.Stat(dst) is { IsLink: true }) c.Note(I18n.F("대상의 링크를 지나 그 너머의 폴더에 넣음: {0}", dst));
                 if (!made && c.Job.Trace.Any && c.NoCase && c.Dirs.Any(d => d.made && c.Cmp.Equals(d.dst, dst) && d.dst != dst)) c.Note(I18n.F("대소문자만 다른 폴더를 하나로 합침: {0}", dst));
                 if (made) c.Job.Trace.Dir(src, dst); c.Dirs.Add((src, dst, st, made)); return true;
             }

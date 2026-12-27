@@ -11,7 +11,7 @@
 | `Search.cs` `Lines.cs` | SwiftSearch · 찾기 막대 (모양 A · B) |
 | `Command.cs` | SwiftCommand (두 창) |
 | `MainWindow.cs` | SwiftMV · 설정 · 물음 창들 |
-| `Hotkey.cs` | 단축키: X11 은 직접, Wayland 는 포털 `GlobalShortcuts` |
+| `Hotkey.cs` | 단축키: X11 은 직접, Wayland 는 포털 `GlobalShortcuts`. 포털이 없으면 데스크톱에 넣을 작은 명령 `~/.local/share/SwiftHaul/bar` (D-Bus `labs.namu.SwiftHaul` `/bar` `Bar(s)`; 앱이 꺼져 있을 때만 `--bar` 로 켬). 막대는 `QuickBar.Prepare` 가 미리 만들어 둠 |
 | `Commands.cs` | 명령줄 |
 | `Shim.cs` | 함께 쓰는 소스가 부르는 Windows 이름의 리눅스판 |
 
