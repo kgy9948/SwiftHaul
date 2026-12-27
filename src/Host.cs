@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -68,14 +69,20 @@ namespace MapNow
         void Make(MainForm old) { if (old == null) MainForm.Fresh = true; Kit.Swap(old, () => new MainForm(null), nf => { Main = (MainForm)nf; nf.FormClosed += (s, e) => { if (Main == nf) { Main = null; Closed_(); } }; }); }
         void Closed_() { if (!Stay || _exit) { Close(); return; } Tray(true); Hub.I?.Seen(_win?.Visible == true || _bar?.Visible == true); if (!_told && !Kit.GetBool("tray.told", false)) { _told = true; Kit.Set("tray.told", true); try { _tray.ShowBalloonTip(7000, "SwiftHaul", I18n.F("뒤에서 기다립니다. {0} 을(를) 누르면 바로 찾을 수 있습니다. 완전히 끝내려면 이 아이콘을 오른쪽 클릭하세요.", Hotkey.Key), ToolTipIcon.Info); } catch { } } Trim(); }
         /// <summary>창을 닫아도 남아 있어야 하는지</summary>
-        public bool Stay => !_exit && (Hotkey.Key.Length > 0 && HotOn.Length + (_gameOff ? 1 : 0) > 0 || _back);
-        bool _rb; void Rebuild() { if (_rb) return; _rb = true; Post(() => { _rb = false; I18n.Init(Kit.Get("lang", "auto")); Kit.ApplyTheme(); bool w = _win?.Visible == true; var wb = _win?.Bounds; _bar?.Dispose(); _bar = null; WarmSoon(); if (_win != null) { var o = _win; _win = null; if (w) { Window_(o); } o.Real = true; o.Close(); o.Dispose(); } if (Main != null && !Main.IsDisposed) { if (Main.Visible && Main.WindowState != FormWindowState.Minimized) Make(Main); else { EventHandler h = null; var f = Main; h = (s, e) => { if (f.IsDisposed || !f.Visible || f.WindowState == FormWindowState.Minimized) return; f.VisibleChanged -= h; f.Resize -= h; NoFlicker.HideForGood(f); Post(() => { if (Main == f) Make(f); }); }; f.VisibleChanged += h; f.Resize += h; } } if (_tray != null) { _tray.ContextMenuStrip?.Dispose(); _tray.ContextMenuStrip = null; TrayMenu(); } }); }
+        public bool Stay => !_exit && (ExWindow.All.Count > 0 || Hotkey.Key.Length > 0 && HotOn.Length + (_gameOff ? 1 : 0) > 0 || _back);
+        /// <summary>떼어 낸 창이 닫힘: 남은 창도 단축키도 없으면 끝냄</summary>
+        public void WindowGone() { if (_exit || _rb) return; if (Main == null && ExWindow.All.Count == 0 && !Stay) Close(); }
+        bool _torn; /// <summary>지난번에 떼어 둔 창들을 다시 (SwiftExplorer 를 처음 열 때 한 번)</summary>
+        public void TornBack() { if (_torn) return; _torn = true; foreach (var w in ExStore.Torn.ToList()) if (!ExWindow.All.Any(x => x.X.W == w)) new ExWindow(w).Show(); if (ExWindow.All.Count > 0) Main?.Activate(); }
+        /// <summary>폴더를 SwiftExplorer 의 새 탭으로 (열린 창이 없으면 본 창에)</summary>
+        public void Explore(string loc) { ExStore.Load(); var x = ExStore.Live.FirstOrDefault(l => l.Host.Visible); bool fresh = x == null; if (fresh) { var m = Open(Modes.Explorer); if (m.Page != "explore") m.SetMode(Modes.Explorer, "explore"); x = m.Exp; } if (x == null) return; if (!string.IsNullOrEmpty(loc)) { var p = loc; string cur = null; if (Vfs.KindOf(p) == Place.Local && File.Exists(p)) { cur = Path.GetFileName(p); p = Path.GetDirectoryName(p); } x.Add(p); if (cur != null) x.Now.Now.Cursor = cur; } if (x.Host.WindowState == FormWindowState.Minimized) x.Host.WindowState = FormWindowState.Normal; x.Host.Activate(); x.Host.BringToFront(); }
+        bool _rb; void Rebuild() { if (_rb) return; _rb = true; Post(() => { _rb = false; I18n.Init(Kit.Get("lang", "auto")); Kit.ApplyTheme(); foreach (var x in ExWindow.All.ToList()) { var ow = x.X.W; x.X.F.Leave(); x.Swap = true; x.Close(); x.Dispose(); new ExWindow(ow).Show(); } bool w = _win?.Visible == true; var wb = _win?.Bounds; _bar?.Dispose(); _bar = null; WarmSoon(); if (_win != null) { var o = _win; _win = null; if (w) { Window_(o); } o.Real = true; o.Close(); o.Dispose(); } if (Main != null && !Main.IsDisposed) { if (Main.Visible && Main.WindowState != FormWindowState.Minimized) Make(Main); else { EventHandler h = null; var f = Main; h = (s, e) => { if (f.IsDisposed || !f.Visible || f.WindowState == FormWindowState.Minimized) return; f.VisibleChanged -= h; f.Resize -= h; NoFlicker.HideForGood(f); Post(() => { if (Main == f) Make(f); }); }; f.VisibleChanged += h; f.Resize += h; } } if (_tray != null) { _tray.ContextMenuStrip?.Dispose(); _tray.ContextMenuStrip = null; TrayMenu(); } }); }
 
         // ── 부탁 (탐색기 메뉴 · 바로 가기 · 명령 줄) ──
         void Ask(Dictionary<string, object> r)
         {
-            string op = MiniJson.Str(r, "op") ?? "ask"; if (op == "nop") return; if (op == "mode") { var m = Modes.Of(MiniJson.Str(r, "mode")); var f = Open(m ?? Modes.Now); var q = MiniJson.Str(r, "text"); if (m == Modes.Search && !string.IsNullOrEmpty(q)) f.Search?.SetText(q); return; }
-            if (op == "bar") { HotPressed("bar"); return; } if (op == "exit") { Exit(); return; } var main = Open(op == "open" ? Modes.Command : Modes.MV); main.Do(r);
+            string op = MiniJson.Str(r, "op") ?? "ask"; if (op == "nop") return; if (op == "mode") { var m = Modes.Of(MiniJson.Str(r, "mode")); var f = Open(m ?? Modes.Now); var q = MiniJson.Str(r, "text"); if (m == Modes.Explorer && !string.IsNullOrEmpty(q)) { Explore(q); return; } if (m == Modes.Search && !string.IsNullOrEmpty(q)) f.Search?.SetText(q); return; }
+            if (op == "explore") { Explore(MiniJson.Str(r, "dest")); return; } if (op == "bar") { HotPressed("bar"); return; } if (op == "exit") { Exit(); return; } var main = Open(op == "open" ? Modes.Command : Modes.MV); main.Do(r);
         }
 
         // ── 단축키 ──
@@ -95,7 +102,7 @@ namespace MapNow
             if (h == IntPtr.Zero) return false; if (SHQueryUserNotificationState(out int st) == 0 && st == 3) return true; if (!GetWindowRect(h, out var r)) return false; var s = Screen.FromHandle(h).Bounds; if (r.L > s.Left || r.T > s.Top || r.R < s.Right || r.B < s.Bottom) return false; if ((GetWindowLongW(h, -16) & 0x00C00000) == 0x00C00000) return false; var b = new StringBuilder(64); GetClassNameW(h, b, 64); var c = b.ToString(); if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") return false;
             GetWindowThreadProcessId(h, out uint pid); if (pid == Process.GetCurrentProcess().Id) return false; try { using (var p = Process.GetProcessById((int)pid)) return Array.IndexOf(NotGames, p.ProcessName.ToLowerInvariant()) < 0; } catch { return true; }
         }
-        protected override void WndProc(ref Message m) { if (m.Msg == 0x312 && (int)m.WParam == 0x51F1) { HotPressed(Hotkey.Form_); return; } if (m.Msg == DevProbe.Msg && App.Test.Length > 0) { var pf = Environment.GetEnvironmentVariable("SWIFT_TEST_PROBE"); if (pf != null) DevProbe.Write(pf); return; } if (m.Msg == DevProbe.Msg + 1 && App.Test.Length > 0) { int w = (int)m.WParam; if (w < 2) Kit.Set("theme", w == 0 ? "dark" : "light"); else Kit.Set("lang", w == 2 ? "ko" : "en"); Kit.RequestRebuild(); return; } if (m.Msg == DevProbe.Msg + 2 && App.Test.Length > 0) { _touched = default(DateTime); Touch(0); return; } if (m.Msg == DevProbe.Msg + 3 && App.Test.Length > 0) { Lag.M("press"); OpenSearchWindow(); return; } if (m.Msg == 0x219) Hub.I?.Wake(); base.WndProc(ref m); }
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x312 && (int)m.WParam == 0x51F1) { HotPressed(Hotkey.Form_); return; } if (m.Msg == DevProbe.Msg && App.Test.Length > 0) { var pf = Environment.GetEnvironmentVariable("SWIFT_TEST_PROBE"); if (pf != null) DevProbe.Write(pf); return; } if (m.Msg == DevProbe.Msg + 1 && App.Test.Length > 0) { int w = (int)m.WParam; if (w < 2) Kit.Set("theme", w == 0 ? "dark" : "light"); else Kit.Set("lang", w == 2 ? "ko" : "en"); Kit.RequestRebuild(); return; } if (m.Msg == DevProbe.Msg + 2 && App.Test.Length > 0) { _touched = default(DateTime); Touch(0); return; } if (m.Msg >= DevProbe.Msg + 5 && m.Msg <= DevProbe.Msg + 6 && App.Test.Length > 0) { DevProbe.Explorer(m.Msg - DevProbe.Msg, m.LParam, this); return; } if (m.Msg == DevProbe.Msg + 3 && App.Test.Length > 0) { Lag.M("press"); OpenSearchWindow(); return; } if (m.Msg == 0x219) Hub.I?.Wake(); base.WndProc(ref m); }
         /// <summary>단축키: 이미 앞에 있으면 숨기고, 아니면 마우스가 있는 화면에 바로</summary>
         public void HotPressed(string form)
         {
@@ -133,7 +140,7 @@ namespace MapNow
             _exit = true; if (Main != null && !Main.IsDisposed) { Main.Close(); if (Main != null && !Main.IsDisposed) { _exit = false; return; } return; }
             if (Updater.Pending != null && Updater.AutoInstall) Updater.ApplyPending(false); Close();
         }
-        bool _shut; void Shut() { if (_shut) return; _shut = true; try { WarmStop(); _hot?.Clear(); if (_evh != IntPtr.Zero) UnhookWinEvent(_evh); _tray?.Dispose(); _tray = null; Hub.I?.Stop(); RunLog.Save(); } catch (Exception ex) { Kit.Log("끝내기: " + ex.Message); } }
+        bool _shut; void Shut() { if (_shut) return; _shut = true; try { ExStore.Flush(); WarmStop(); _hot?.Clear(); if (_evh != IntPtr.Zero) UnhookWinEvent(_evh); _tray?.Dispose(); _tray = null; Hub.I?.Stop(); RunLog.Save(); } catch (Exception ex) { Kit.Log("끝내기: " + ex.Message); } }
         protected override void OnFormClosed(FormClosedEventArgs e) { Shut(); base.OnFormClosed(e); }
     }
 }

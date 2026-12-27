@@ -154,7 +154,7 @@ namespace MapNow
                     case "devices": case "device": return DevicesCmd();
                     case "shell": return ShellCmd(a);
                     case "find": case "search": case "f": return FindCli.Run(a);
-                    case "start": return StartCmd(a);
+                    case "start": return StartCmd(a); case "explore": case "ex": return StartCmd(new[] { "explore" }.Concat(a.Select(p => { try { return Vfs.KindOf(p) == Place.Local ? Path.GetFullPath(p) : p; } catch (ArgumentException) { return p; } })).ToList());
                     case "autostart": return AutoStart.Cli(a);
                     case "update": return Updater.Command(a);
                     case "version": Cli.Out("SwiftHaul " + Kit.Version); return 0;
@@ -199,7 +199,7 @@ namespace MapNow
         /// <summary>창을 그 모드로 (켜져 있으면 그 창을)</summary>
         static int StartCmd(List<string> a)
         {
-            string id = a.FirstOrDefault()?.ToLowerInvariant() ?? ""; var m = Modes.Of(id) ?? Modes.All.FirstOrDefault(x => string.Equals(x.Name, id, StringComparison.OrdinalIgnoreCase)); if (m == null && id != "bar") { Cli.Err(I18n.T("모드를 주세요: search · mv · command · bar")); return 2; }
+            string id = a.FirstOrDefault()?.ToLowerInvariant() ?? ""; var m = Modes.Of(id) ?? Modes.All.FirstOrDefault(x => string.Equals(x.Name, id, StringComparison.OrdinalIgnoreCase)); if (m == null && id != "bar") { Cli.Err(I18n.T("모드를 주세요: search · mv · command · explore · bar")); return 2; }
             using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Kit.ExePath, id == "bar" ? "--bar" : m.Arg + (a.Count > 1 ? " " + Kit.JoinArgs(a.Skip(1)) : "")) { UseShellExecute = false })) { } return 0;
         }
 

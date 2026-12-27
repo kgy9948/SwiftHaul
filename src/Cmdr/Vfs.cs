@@ -51,7 +51,7 @@ namespace MapNow
             if (loc.StartsWith("arc:")) return Place.Archive;
             if (loc.StartsWith("net:")) return Place.Net;
             if (loc.StartsWith("reg:")) return Place.Registry;
-            if (loc.StartsWith("set:")) return Place.Set; if (loc.StartsWith("bin:")) return Place.Bin; if (loc.StartsWith("recent:")) return Place.Recent; if (loc.StartsWith("lib:")) return Place.Lib;
+            if (loc.StartsWith("set:")) return Place.Set; if (loc.StartsWith("bin:")) return Place.Bin; if (loc.StartsWith("recent:") || loc.StartsWith("find:")) return Place.Recent;   /* 찾은 것도 여러 폴더의 파일을 모은 목록이라 같은 규칙 */ if (loc.StartsWith("lib:")) return Place.Lib;
             if (Device.Is(loc)) return Place.Device;
             return Place.Local;
         }
@@ -114,7 +114,7 @@ namespace MapNow
                     int i = inner.LastIndexOf('/');
                     return "arc:" + f + "|" + (i < 0 ? "" : inner.Substring(0, i));
                 }
-                case Place.Bin: return loc.Length > 4 ? "bin:" : "pc:"; case Place.Lib: return loc.Length > 4 ? "lib:" : "pc:";
+                case Place.Recent when loc.StartsWith("find:"): return ExFind.Base(loc); case Place.Bin: return loc.Length > 4 ? "bin:" : "pc:"; case Place.Lib: return loc.Length > 4 ? "lib:" : "pc:";
                 case Place.Net: { var p = NetPath(loc); return p == "/" || p.Length == 0 ? "pc:" : "net:" + NetSite(loc) + "|" + ClientNow.RPath.Parent(p); }
                 case Place.Registry: { var s = loc.Substring(4); if (s.Length == 0) return "pc:"; int i = s.LastIndexOf('\\'); return "reg:" + (i < 0 ? "" : s.Substring(0, i)); }
                 case Place.Device:
@@ -155,7 +155,7 @@ namespace MapNow
                 case Place.Archive: { var i = ArcInner(loc); return i.Length == 0 ? Path.GetFileName(ArcFile(loc)) : i.Substring(i.LastIndexOf('/') + 1); }
                 case Place.Net: { var p = NetPath(loc); return p == "/" || p.Length == 0 ? NetSite(loc) : ClientNow.RPath.Name(p); }
                 case Place.Registry: { var s = loc.Substring(4); return s.Length == 0 ? I18n.T("레지스트리") : s.Substring(s.LastIndexOf('\\') + 1); }
-                case Place.Set: return loc.Substring(4); case Place.Recent: return I18n.T("최근 파일"); case Place.Lib: return loc.Length <= 4 ? I18n.T("라이브러리") : WinLists.LibName(loc.Substring(4)); case Place.Bin: return loc.Length <= 4 ? I18n.T("휴지통") : loc.Substring(loc.LastIndexOf('\\') + 1);
+                case Place.Set: return loc.Substring(4); case Place.Recent when loc.StartsWith("find:"): return "\u201C" + ExFind.Text(loc) + "\u201D"; case Place.Recent: return I18n.T("최근 파일"); case Place.Lib: return loc.Length <= 4 ? I18n.T("라이브러리") : WinLists.LibName(loc.Substring(4)); case Place.Bin: return loc.Length <= 4 ? I18n.T("휴지통") : loc.Substring(loc.LastIndexOf('\\') + 1);
                 default: { var s = loc.TrimEnd('/', '\\'); int i = Math.Max(s.LastIndexOf('/'), s.LastIndexOf('\\')); return i < 0 ? s.Substring(4) : s.Substring(i + 1); }
             }
         }
@@ -178,6 +178,7 @@ namespace MapNow
         // ═══════════ 목록 ═══════════
         public static List<VItem> List(string loc, CancellationToken ct)
         {
+            if (App.Test.Length > 0 && Environment.GetEnvironmentVariable("SWIFT_TEST_HANG") is string hang && hang.Length > 0 && loc.StartsWith(hang, StringComparison.OrdinalIgnoreCase)) ct.WaitHandle.WaitOne(20000);   /* 대답 없는 드라이브 대역 */
             switch (KindOf(loc))
             {
                 case Place.Home: return HomeItems();
@@ -186,7 +187,7 @@ namespace MapNow
                 case Place.Net: return Net.With(NetSite(loc), r => r.List(NetPath(loc)).Select(x => new VItem { Name = x.Name, Path = Join(loc, x.Name), Dir = x.IsDir, Size = x.IsDir ? -1 : x.Size, Time = x.MTime == DateTime.MinValue ? default(DateTime) : x.MTime.ToLocalTime(), Attr = x.ReadOnly ? Native.A_READONLY : 0 }).ToList());
                 case Place.Registry: return Reg.List(loc);
                 case Place.Device: return DeviceItems(loc);
-                case Place.Bin: return Bin.Items(); case Place.Recent: return WinLists.Recent(ct); case Place.Lib: return WinLists.LibItems(loc.Substring(4), ct);
+                case Place.Bin: return Bin.Items(); case Place.Recent when loc.StartsWith("find:"): return ExFind.List(loc, ct); case Place.Recent: return WinLists.Recent(ct); case Place.Lib: return WinLists.LibItems(loc.Substring(4), ct);
                 case Place.Set: return Sets.Items(loc.Substring(4), ct);
             }
             return new List<VItem>();

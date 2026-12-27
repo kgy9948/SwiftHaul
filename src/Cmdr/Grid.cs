@@ -15,7 +15,7 @@ using NowKit.UI;
 
 namespace MapNow
 {
-    public enum GridView { Details, Brief, Thumbs }
+    public enum GridView { Details, Brief, Thumbs, Small, Tiles, Content }
 
     /// <summary>열 하나: 무엇을 보일지 + 정렬 값</summary>
     public sealed class GCol
@@ -97,33 +97,37 @@ namespace MapNow
         int _iq;
         void OnIcons() { if (!IsHandleCreated || Interlocked.Exchange(ref _iq, 1) == 1) return; try { BeginInvoke(new Action(() => { _iq = 0; Invalidate(); })); } catch { _iq = 0; } }
 
+        /// <summary>탭을 떠날 때 그대로 두었다가 돌아오면 바로 다시 보임</summary>
+        public sealed class Stash { public List<VItem> All; public HashSet<VItem> Marks; public int Top, Cur; public string Filter, Sort; } public Stash Keep() => new Stash { Sort = SortBy + Desc + GroupId + DirsFirst, All = _all.Count > 2000 && _filter.Length == 0 && _v.Count == _all.Count ? _v : _all, Marks = new HashSet<VItem>(Marked), Top = _top, Cur = _cur, Filter = _filter };
+        public void Back(Stash s) { EndRename(false); _all = s.All; _filter = s.Filter; Marked.Clear(); _ready = s.Sort == SortBy + Desc + GroupId + DirsFirst; _readyFor = _all; Apply(false); _ready = false; foreach (var v in s.Marks) Marked.Add(v); _cur = Math.Max(0, Math.Min(_v.Count - 1, s.Cur)); _top = s.Top; Bars(); Invalidate(); MarksChanged?.Invoke(); }
+        public event Action Scrolled; public int TopRow { get => _top; set { int n = Math.Max(0, Math.Min(Math.Max(0, RowCount - PageRows), value)); if (n == _top) return; _top = n; Bars(); Invalidate(); } } int _told; void Told() { if (_told == _top) return; _told = _top; Scrolled?.Invoke(); }
         // ── 내용 ──
         public IReadOnlyList<VItem> Items => _v;
         public IReadOnlyList<VItem> AllItems => _all;
-        public VItem Current => _cur >= 0 && _cur < _v.Count ? _v[_cur] : null;
+        public VItem Current => Raw is VItem c && (!Ex || Marked.Contains(c)) ? c : null; VItem Raw => _cur >= 0 && _cur < _v.Count ? _v[_cur] : null;
         public int CursorIndex => _cur;
         public string Filter { get => _filter; set { _filter = value ?? ""; Apply(true); } }
 
-        public void SetItems(IEnumerable<VItem> items, string cursorName, bool keepMarks)
+        public void SetItems(IEnumerable<VItem> items, string cursorName, bool keepMarks, bool sorted = false)
         {
             EndRename(false);
             var marked = keepMarks ? new HashSet<string>(Marked.Select(m => m.Path), StringComparer.OrdinalIgnoreCase) : null;
-            string cur = cursorName ?? (keepMarks ? Current?.Name : null); int old = _cur;
+            string cur = cursorName ?? (keepMarks ? Raw?.Name : null); int old = _cur;
             var sizes = keepMarks ? _all.Where(x => x.Dir && x.Size >= 0).GroupBy(x => x.Path).ToDictionary(g => g.Key, g => g.First().Size) : null;
-            _all = items.ToList(); Marked.Clear();
+            _all = items as List<VItem> ?? items.ToList(); Marked.Clear(); _ready = sorted; _readyFor = _all;
             if (sizes != null) foreach (var x in _all) if (x.Dir && x.Size < 0 && sizes.TryGetValue(x.Path, out var n)) x.Size = n;
             if (marked != null) foreach (var x in _all) if (marked.Contains(x.Path)) Marked.Add(x);
-            Apply(false);
+            Apply(false); _ready = false;
             int i = cur != null ? _v.FindIndex(x => string.Equals(x.Name, cur, StringComparison.OrdinalIgnoreCase)) : -1;
             if (i < 0 && keepMarks) i = Math.Min(old, _v.Count - 1);
             if (!keepMarks) _top = 0;
-            SetCursor(Math.Max(0, i), false);
+            if (Ex && cursorName != null && i >= 0 && Marked.Count == 0) Marked.Add(_v[i]); SetCursor(Math.Max(0, i), false);
             MarksChanged?.Invoke();
         }
 
         public void Apply(bool keep)
         {
-            var cur = Current;
+            var cur = Raw;
             IEnumerable<VItem> q = _all;
             if (_filter.Length > 0) { var m = Match.Compile(_filter); q = q.Where(v => v.Up || m(v.Name)); }
             if (Extra != null) q = q.Where(v => v.Up || Extra(v));
@@ -137,9 +141,17 @@ namespace MapNow
         /// <summary>항목 i 가 놓일 줄 · 그 줄의 항목 (제목이면 -1 - 묶음 번호)</summary>
         int LineOf(int i) { if (_heads.Count == 0) return i / PerRow; int k = 0; while (k < _heads.Count && _heads[k].at <= i) k++; return i + k; }
         int AtLine(int line) { if (_heads.Count == 0) return line * PerRow; for (int k = _heads.Count - 1; k >= 0; k--) { int l = _heads[k].at + k; if (line == l) return -1 - k; if (line > l) return line - k - 1; } return line; }
+        /// <summary>온 차례 그대로 ('내 PC': 드라이브 · 폴더 · 서버 …)</summary>
+        public bool AsIs;
         List<VItem> Sort(List<VItem> l)
         {
-            var c = GCol.Every.FirstOrDefault(x => x.Id == SortBy) ?? GCol.All[0]; int s = Desc ? -1 : 1; var gc = Group; Dictionary<VItem, IComparable> pk = null; if (c.Prop != null) { pk = new Dictionary<VItem, IComparable>(); foreach (var v in l) if (!v.Up) pk[v] = c.Key(v); }   // 속성 값은 한 번만 읽음
+            if (AsIs || _ready && ReferenceEquals(_readyFor, _all)) return l; return Order(l, SortBy, Desc, Group, DirsFirst);
+        }
+        /// <summary>목록이 이미 이 차례로 정렬되어 옴 (파일이 많은 폴더는 뒤에서 정렬)</summary>
+        bool _ready; List<VItem> _readyFor;
+        public static List<VItem> Order(List<VItem> l, string SortBy, bool Desc, Grouping Group, bool DirsFirst)
+        {
+                        var c = GCol.Every.FirstOrDefault(x => x.Id == SortBy) ?? GCol.All[0]; int s = Desc ? -1 : 1; var gc = Group; Dictionary<VItem, IComparable> pk = null; if (c.Prop != null) { pk = new Dictionary<VItem, IComparable>(); foreach (var v in l) if (!v.Up) pk[v] = c.Key(v); }   // 속성 값은 한 번만 읽음
             int Cmp(VItem a, VItem b)
             {
                 if (a.Up != b.Up) return a.Up ? -1 : 1;
@@ -168,12 +180,15 @@ namespace MapNow
         void Tick_(Graphics g, Rectangle r, bool? on) { var t = T.Cur; using (var p = Theme.RoundRect(r, T.Dpi(3))) { using (var b = new SolidBrush(on != false ? t.Accent : t.Input)) g.FillPath(b, p); if (on == false) using (var n = new Pen(t.InputBorder)) g.DrawPath(n, p); } if (on != false) using (var f = new Font("Segoe MDL2 Assets", r.Height * 72f / g.DpiY * 0.62f)) TextRenderer.DrawText(g, on == true ? "\uE73E" : "\uE738", f, r, t.AccentText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding); }
         /// <summary>화면을 손가락으로 끈 만큼(점) 굴림. 남은 것은 모아 둠</summary>
         public void Pan(int px) { _pan += px; int n = _pan / RowH; if (n == 0) return; _pan -= n * RowH; _top = Math.Max(0, Math.Min(Math.Max(0, RowCount - PageRows), _top - n)); Bars(); Invalidate(); } int _pan; readonly TouchPan _tp = new TouchPan(); protected override void WndProc(ref Message m) { if (_tp.Take(ref m, Pan, () => { _pan = 0; _drag = _rdrag = _band = false; })) return; base.WndProc(ref m); }
-        public int RowH => View == GridView.Thumbs ? T.Dpi(Thumb) + T.Fh(44) : T.Fh(Roomy ? 40 : 26);
+        /// <summary>그림 크기 (0 = 모두 함께 쓰는 크기). SwiftExplorer 는 탭 · 폴더마다 따로</summary>
+        public int Size_; int Px => Size_ > 0 ? Size_ : Thumb; public event Action Resized; /// <summary>탐색기처럼 고르기: 누르면 그것만 고름, 고르지 않은 것에는 아무 일도 하지 않음</summary>
+        public bool Ex; bool Wide => View == GridView.Details || View == GridView.Content;
+        public int RowH => View == GridView.Thumbs ? T.Dpi(Px) + T.Fh(44) : View == GridView.Tiles || View == GridView.Content ? T.Fh(62) : T.Fh(Roomy ? 40 : 26);
         public static int Thumb { get => (int)Kit.GetNum("fm.thumb", 112); set => Kit.Set("fm.thumb", Math.Max(64, Math.Min(256, value))); }
         int HeadH => View == GridView.Details ? T.Fh(26) : 0;
-        int ItemW => View == GridView.Thumbs ? T.Dpi(Thumb) + T.Dpi(24) : T.Dpi(230);
+        int ItemW => View == GridView.Thumbs ? T.Dpi(Math.Max(76, Px)) + T.Dpi(24) : View == GridView.Tiles ? T.Dpi(264) : View == GridView.Small ? T.Dpi(176) : T.Dpi(230);
         int AreaW => Math.Max(1, ClientSize.Width - (_sb.Visible ? _sb.Width : 0));
-        int PerRow => View == GridView.Details ? 1 : Math.Max(1, AreaW / ItemW);
+        int PerRow => Wide ? 1 : Math.Max(1, AreaW / ItemW);
         int PageRows => Math.Max(1, (ClientSize.Height - HeadH) / RowH);
         int RowCount => (_v.Count + PerRow - 1) / PerRow + _heads.Count;
         void Bars()
@@ -186,18 +201,18 @@ namespace MapNow
         protected override void OnResize(EventArgs e) { base.OnResize(e); Bars(); }
         Rectangle Cell(int i)
         {
-            int row = LineOf(i) - _top, col = i % PerRow, w = View == GridView.Details ? AreaW : AreaW / PerRow;
+            int row = LineOf(i) - _top, col = i % PerRow, w = Wide ? AreaW : AreaW / PerRow;
             return new Rectangle(col * w, HeadH + row * RowH, w, RowH);
         }
         int HitItem(Point p)
         {
             if (p.Y < HeadH || p.X >= AreaW) return -1;
-            int row = (p.Y - HeadH) / RowH + _top, w = View == GridView.Details ? AreaW : AreaW / PerRow, col = Math.Min(PerRow - 1, p.X / Math.Max(1, w)), i = _heads.Count > 0 ? AtLine(row) : row * PerRow + col;
+            int row = (p.Y - HeadH) / RowH + _top, w = Wide ? AreaW : AreaW / PerRow, col = Math.Min(PerRow - 1, p.X / Math.Max(1, w)), i = _heads.Count > 0 ? AtLine(row) : row * PerRow + col;
             return i >= 0 && i < _v.Count ? i : -1;
         }
         void EnsureVisible() { int r = LineOf(_cur); if (r < _top) _top = _heads.Any(h => h.at == _cur) ? r - 1 : r; else if (r >= _top + PageRows) _top = r - PageRows + 1; if (_top < 0) _top = 0; Bars(); }
         void SetCursor(int i, bool notify = true) { if (_v.Count == 0) { _cur = 0; Invalidate(); if (notify) CursorMoved?.Invoke(); return; } _cur = Math.Max(0, Math.Min(_v.Count - 1, i)); EnsureVisible(); Invalidate(); CursorMoved?.Invoke(); }
-        public bool GoTo(string name) { int i = _v.FindIndex(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)); if (i < 0) return false; _anchor = i; SetCursor(i); return true; }
+        public bool GoTo(string name) { int i = _v.FindIndex(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)); if (i < 0) return false; _anchor = i; if (Ex) Only(i); SetCursor(i); return true; } void Only(int i) { Marked.Clear(); if (i >= 0 && i < _v.Count && !_v[i].Up) Marked.Add(_v[i]); Invalidate(); MarksChanged?.Invoke(); }
         public void GoIndex(int i) { _anchor = i; SetCursor(i); }
 
         // ── 열 ──
@@ -211,9 +226,16 @@ namespace MapNow
         int HitEdge(Point p) { if (p.Y >= HeadH) return -1; foreach (var (c, r, i) in ColRects()) { if (c.Id != "name" && Math.Abs(p.X - r.Left) <= T.Dpi(4)) return i; } return -1; }
 
         // ── 그리기 ──
+        /// <summary>타일 · 내용 보기의 한 칸: 큰 아이콘과 두세 줄</summary>
+        void Card_(Graphics g, VItem v, Rectangle r, Color fg, bool cut, int i, bool mk)
+        {
+            var t = T.Cur; const TextFormatFlags F = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter; int z = T.Dpi(42), x = r.X + T.Dpi(10) + CheckW; if (Checks && !v.Up) Tick_(g, CheckAt(i), mk); var ir = new Rectangle(x, r.Y + (r.Height - z) / 2, z, z); var th = Icons.Thumb(v, z) ?? Icons.Get(v, true); if (th != null) { var q = Fit(th.Size, ir); if (cut || v.Hidden) Icons.Faint(g, th, q); else { g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(th, q); } } x = ir.Right + T.Dpi(9); int h = T.Fh(17), y = r.Y + (r.Height - h * 3) / 2, w = r.Right - x - T.Dpi(6); string type = v.Dir ? I18n.T("폴더") : Icons.TypeName(v), size = v.Size >= 0 && !(v.Dir && (string)v.Tag == "drive") ? Kit.Size(v.Size) : "";
+            if (View == GridView.Tiles) { bool dr = (string)v.Tag == "drive"; TextRenderer.DrawText(g, v.Name, t.Font, new Rectangle(x, y, w, h + 2), fg, F); if (dr && v.Bar >= 0) { var br = new Rectangle(x + T.Dpi(3), y + h + T.Dpi(6), Math.Min(w, T.Dpi(170)), T.Dpi(7)); using (var b = new SolidBrush(t.Border)) g.FillRectangle(b, br); br.Width = (int)(br.Width * v.Bar); using (var b = new SolidBrush(v.Bar > 0.92 ? t.Danger : t.Accent)) g.FillRectangle(b, br); } else TextRenderer.DrawText(g, type, t.Small, new Rectangle(x, y + h, w, h), t.SubText, F); TextRenderer.DrawText(g, dr ? v.Extra : size, t.Small, new Rectangle(x, y + h * 2, w, h), t.SubText, F); return; }
+            int rw = Math.Min(T.Dpi(230), r.Width / 3); TextRenderer.DrawText(g, v.Name, t.Font, new Rectangle(x, y + h / 4, w - rw, h + 4), fg, F); TextRenderer.DrawText(g, type, t.Small, new Rectangle(x, y + h / 4 + h + 2, w - rw, h), t.SubText, F); var rr = new Rectangle(r.Right - rw, y + h / 4, rw - T.Dpi(10), h + 4); TextRenderer.DrawText(g, GCol.D(v.Time), t.Small, rr, t.SubText, F | TextFormatFlags.Right); rr.Y += h + 2; TextRenderer.DrawText(g, size, t.Small, rr, t.SubText, F | TextFormatFlags.Right); using (var p = new Pen(Kit.Mix(t.Surface, t.Border, 0.6))) g.DrawLine(p, r.X + T.Dpi(10), r.Bottom - 1, r.Right - T.Dpi(10), r.Bottom - 1);
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var t = T.Cur; var g = e.Graphics; g.Clear(t.Surface);
+            Told(); var t = T.Cur; var g = e.Graphics; g.Clear(t.Surface);
             const TextFormatFlags F = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
             if (_v.Count == 0) TextRenderer.DrawText(g, I18n.T(_filter.Length > 0 ? "거르기에 맞는 항목이 없습니다" : Empty), t.Font, new Rectangle(T.Dpi(20), HeadH, AreaW - T.Dpi(40), Height - HeadH), t.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
             int first = _top * PerRow, last = Math.Min(_v.Count, (_top + PageRows + 1) * PerRow); if (_heads.Count > 0) { first = -1; last = -1; for (int l = _top; l <= _top + PageRows + 1 && l < RowCount; l++) { int a = AtLine(l); if (a >= 0) { if (first < 0) first = a; last = a + 1; } else { var h = _heads[-1 - a]; var hr = new Rectangle(0, HeadH + (l - _top) * RowH, AreaW, RowH); TextRenderer.DrawText(g, I18n.T(h.name) + "  (" + h.n + ")", t.Bold, new Rectangle(T.Dpi(10), hr.Y, hr.Width - T.Dpi(20), hr.Height), t.Accent, F); using (var p = new Pen(t.Border)) g.DrawLine(p, T.Dpi(10), hr.Bottom - 2, hr.Width - T.Dpi(10), hr.Bottom - 2); } } if (first < 0) first = last = 0; }
@@ -223,15 +245,15 @@ namespace MapNow
                 var v = _v[i]; var r = Cell(i); bool mk = Marked.Contains(v), cur = i == _cur;
                 Color bg = t.Surface; if (View == GridView.Details && i % 2 == 1) bg = Kit.Mix(t.Surface, t.Surface2, 0.45);
                 var tint = Tint?.Invoke(v); if (tint != null) bg = Kit.Mix(bg, tint.Value, t.Dark ? 0.28 : 0.16);
-                if (mk) bg = Kit.Mix(t.Surface, t.Accent, t.Dark ? 0.34 : 0.2); else if (cur && Active) bg = Kit.Mix(bg, t.Accent, t.Dark ? 0.14 : 0.08); else if (i == _hot) bg = Kit.Mix(bg, t.Text, 0.04);
+                if (mk) bg = Kit.Mix(t.Surface, t.Accent, t.Dark ? 0.34 : 0.2); else if (cur && Active && !Ex) bg = Kit.Mix(bg, t.Accent, t.Dark ? 0.14 : 0.08); else if (i == _hot) bg = Kit.Mix(bg, t.Text, 0.04);
                 var cr = View == GridView.Details ? r : Rectangle.Inflate(r, -T.Dpi(2), -T.Dpi(1));
                 using (var b = new SolidBrush(bg)) g.FillRectangle(b, cr);
                 Color fg = v.Up ? t.SubText : Rules.ColorOf(v) ?? t.Text; bool cutv = ClipX.IsCut(v.Path); if (v.Hidden && Rules.ColorOf(v) == null) fg = t.SubText; if (cutv) fg = Kit.Mix(t.Surface, fg, 0.5);
-                var font = v.Dir ? t.Bold : t.Font;
+                var font = v.Dir && !Ex ? t.Bold : t.Font;
                 if (View == GridView.Thumbs)
                 {
-                    int ts = T.Dpi(Thumb); var ir = new Rectangle(r.X + (r.Width - ts) / 2, r.Y + T.Dpi(4), ts, ts);
-                    var im = Icons.Thumb(v, ts);
+                    int ts = T.Dpi(Px); var ir = new Rectangle(r.X + (r.Width - ts) / 2, r.Y + T.Dpi(4), ts, ts);
+                    var im = Icons.Thumb(v, ts) ?? (Ex && ts > T.Dpi(48) ? Icons.Big(v, ts) : null);
                     if (im != null) { var s = Fit(im.Size, ir); g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(im, s); }
                     else { var ic = Icons.Get(v, true); if (ic != null) { int z = Math.Min(ts, T.Dpi(48)); g.DrawImage(ic, ir.X + (ts - z) / 2, ir.Y + (ts - z) / 2, z, z); } }
                     TextRenderer.DrawText(g, v.Name, t.Font, new Rectangle(r.X + T.Dpi(6), ir.Bottom + T.Dpi(3), r.Width - T.Dpi(12), T.Fh(36)), fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
@@ -246,7 +268,8 @@ namespace MapNow
                         if (v.Link) TextRenderer.DrawText(g, "↗", t.Small, new Point(c.X + pad - T.Dpi(3), c.Y + c.Height / 2), t.Accent);
                         int away = Cloud.Online(v) ? T.Dpi(20) : 0; TextRenderer.DrawText(g, v.Name, font, new Rectangle(c.X + pad + isz + T.Dpi(7), c.Y, c.Width - pad - isz - T.Dpi(10) - away, c.Height), fg, F); if (away > 0) using (var f = new Font("Segoe MDL2 Assets", T.Pt(8f))) TextRenderer.DrawText(g, "\uE753", f, new Rectangle(c.Right - away, c.Y, away, c.Height), t.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     }
-                    if (View == GridView.Brief) NameCell(r);
+                    if (View == GridView.Brief || View == GridView.Small) NameCell(r);
+                    else if (View != GridView.Details) Card_(g, v, r, fg, cutv, i, mk);
                     else foreach (var (c, hr, ci) in cols)
                     {
                         var cell = new Rectangle(hr.X, r.Y, hr.Width, r.Height);
@@ -257,7 +280,7 @@ namespace MapNow
                 }
                 if (Checks && View == GridView.Thumbs && !v.Up) Tick_(g, CheckAt(i), mk);
                 if (mk) using (var b = new SolidBrush(t.Accent)) g.FillRectangle(b, cr.X, cr.Y, T.Dpi(3), cr.Height);
-                if (cur) using (var p = new Pen(Active ? t.Accent : t.InputBorder)) { if (!Active) p.DashStyle = DashStyle.Dot; g.DrawRectangle(p, cr.X, cr.Y, cr.Width - 1, cr.Height - 1); }
+                if (cur && (!Ex || Focused && Marked.Count != 1)) using (var p = new Pen(Active ? t.Accent : t.InputBorder)) { if (!Active) p.DashStyle = DashStyle.Dot; g.DrawRectangle(p, cr.X, cr.Y, cr.Width - 1, cr.Height - 1); }
                 if (i == _dropAt) using (var p = new Pen(t.Accent, 2)) g.DrawRectangle(p, cr.X + 1, cr.Y + 1, cr.Width - 3, cr.Height - 3);
             }
             if (View == GridView.Details)
@@ -283,7 +306,7 @@ namespace MapNow
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Quick(""); Invalidate(); }
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            base.OnKeyDown(e); if (e.Handled || e.Control || e.Alt) return;
+            base.OnKeyDown(e); if (e.Handled || e.Alt || e.Control && !(Ex && (e.KeyCode == Keys.Space || e.KeyCode >= Keys.PageUp && e.KeyCode <= Keys.Down))) return;
             int step = PerRow, to = _cur;
             switch (e.KeyCode)
             {
@@ -291,6 +314,7 @@ namespace MapNow
                 case Keys.Left: if (PerRow == 1) return; to--; break; case Keys.Right: if (PerRow == 1) return; to++; break;
                 case Keys.PageUp: to -= PageRows * step; break; case Keys.PageDown: to += PageRows * step; break;
                 case Keys.Home: to = 0; break; case Keys.End: to = _v.Count - 1; break;
+                case Keys.Space when Ex: if (_quick.Length > 0) return; if (e.Control) Toggle(_cur); else if (Marked.Count == 0) Only(_cur); e.Handled = e.SuppressKeyPress = true; return; case Keys.Insert when Ex: return; case Keys.Enter when Ex && Marked.Count > 1: { Quick(""); e.Handled = e.SuppressKeyPress = true; var l = Targets(); if (l.Count <= 15) foreach (var x in l.Where(x => !x.Dir).DefaultIfEmpty(Raw).ToList()) Open?.Invoke(x); return; }
                 case Keys.Space: if (_quick.Length > 0) return; Toggle(_cur); if (Current != null && Current.Dir && Marked.Contains(Current)) NeedSize?.Invoke(Current); e.Handled = e.SuppressKeyPress = true; return;
                 case Keys.Insert: Toggle(_cur); SetCursor(_cur + 1); e.Handled = true; return;
                 case Keys.Enter: if (Current != null) { Quick(""); Open?.Invoke(Current); } e.Handled = e.SuppressKeyPress = true; return;
@@ -299,6 +323,7 @@ namespace MapNow
                 default: return;
             }
             to = Math.Max(0, Math.Min(_v.Count - 1, to)); e.Handled = true;
+            if (Ex) { if (e.Shift) { if (!e.Control) Marked.Clear(); for (int i = Math.Max(0, Math.Min(_anchor, to)); i <= Math.Max(_anchor, to) && i < _v.Count; i++) if (!_v[i].Up) Marked.Add(_v[i]); SetCursor(to); MarksChanged?.Invoke(); return; } if (!e.Control) { _anchor = to; Only(to); } SetCursor(to); return; }
             if (e.Shift) { for (int i = Math.Min(_cur, to); i <= Math.Max(_cur, to) && i < _v.Count; i++) if (!_v[i].Up) Marked.Add(_v[i]); MarksChanged?.Invoke(); }
             _anchor = to; SetCursor(to);
         }
@@ -311,7 +336,7 @@ namespace MapNow
             _qt.Stop(); Invalidate(); if (s.Length == 0) return; _qt.Start();
             int n = _v.Count; int hit = -1;
             for (int pass = 0; pass < 2 && hit < 0; pass++) for (int k = 0; k < n; k++) { int i = (_cur + k) % n; if (_v[i].Up) continue; if (pass == 0 ? _v[i].Name.StartsWith(s, StringComparison.CurrentCultureIgnoreCase) : _v[i].Name.IndexOf(s, StringComparison.CurrentCultureIgnoreCase) >= 0) { hit = i; break; } }
-            if (hit >= 0) SetCursor(hit);
+            if (hit >= 0) { if (Ex) { _anchor = hit; Only(hit); } SetCursor(hit); }
         }
         protected override void OnKeyPress(KeyPressEventArgs e) { base.OnKeyPress(e); if (e.Handled || char.IsControl(e.KeyChar) || (ModifierKeys & (Keys.Control | Keys.Alt)) != 0 || "+-*/".IndexOf(e.KeyChar) >= 0 && _quick.Length == 0) return; if (e.KeyChar == ' ' && _quick.Length == 0) return; Quick(_quick + e.KeyChar); e.Handled = true; }
         void Toggle(int i) { if (i < 0 || i >= _v.Count || _v[i].Up) return; if (!Marked.Remove(_v[i])) Marked.Add(_v[i]); Invalidate(); MarksChanged?.Invoke(); }
@@ -329,13 +354,13 @@ namespace MapNow
             if (e.Button == MouseButtons.Left)
             {
                 if ((ModifierKeys & Keys.Shift) != 0) { if ((ModifierKeys & Keys.Control) == 0) Marked.Clear(); for (int k = Math.Min(_anchor, i); k <= Math.Max(_anchor, i) && k < _v.Count; k++) if (!_v[k].Up) Marked.Add(_v[k]); SetCursor(i); MarksChanged?.Invoke(); return; }
-                if ((ModifierKeys & Keys.Control) != 0) { if (Marked.Count == 0 && Current != null && !Current.Up && _cur != i) Marked.Add(Current); _anchor = i; SetCursor(i); Toggle(i); return; }
-                _drag = !v.Up; if (!Marked.Contains(v) && Marked.Count > 0) SetMarks(new VItem[0]);
+                if ((ModifierKeys & Keys.Control) != 0) { if (!Ex && Marked.Count == 0 && Current != null && !Current.Up && _cur != i) Marked.Add(Current); _anchor = i; SetCursor(i); Toggle(i); return; }
+                _drag = !v.Up; if (Ex) { _one = Marked.Contains(v) && Marked.Count > 1 ? i : -1; if (!Marked.Contains(v)) Only(i); } else if (!Marked.Contains(v) && Marked.Count > 0) SetMarks(new VItem[0]);
                 bool same = i == _cur; _anchor = i; SetCursor(i); _ = same;
             }
-            else if (e.Button == MouseButtons.Right) { _rdrag = !v.Up; if (!Marked.Contains(v) && Marked.Count > 0) SetMarks(new VItem[0]); _anchor = i; SetCursor(i); }
+            else if (e.Button == MouseButtons.Right) { _rdrag = !v.Up; if (Ex) { if (!Marked.Contains(v)) Only(i); } else if (!Marked.Contains(v) && Marked.Count > 0) SetMarks(new VItem[0]); _anchor = i; SetCursor(i); }
         }
-        public event Action<Point> HeadMenu;
+        int _one = -1;   /* 고른 여럿 가운데 하나를 누름: 끌지 않고 놓으면 그것만 */ public event Action<Point> HeadMenu;
         int _dropAt = -1; bool _rdrag, _rover; /// <summary>방금 놓은 것이 오른쪽 단추로 끈 것인지 (복사 · 이동 · 바로 가기를 물어봄)</summary>
         public static bool RightDrop;
         protected override void OnMouseMove(MouseEventArgs e)
@@ -361,7 +386,7 @@ namespace MapNow
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e); if (_sizing >= 0) { _sizing = -1; LayoutChanged?.Invoke(); return; }
-            _drag = _rdrag = false; if (_band) { _band = false; Capture = false; Invalidate(); if (_bandRect.Width > 3) return; }
+            if (_one >= 0 && _drag && e.Button == MouseButtons.Left && _one < _v.Count) Only(_one); _one = -1; _drag = _rdrag = false; if (_band) { _band = false; Capture = false; Invalidate(); if (_bandRect.Width > 3) return; }
             if (e.Button == MouseButtons.Right && e.Y >= HeadH) Menu?.Invoke(e.Location);
         }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (_hot >= 0) { _hot = -1; Invalidate(); } }
@@ -369,7 +394,7 @@ namespace MapNow
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            if ((ModifierKeys & Keys.Control) != 0 && View == GridView.Thumbs) { Thumb += Math.Sign(e.Delta) * 24; Bars(); Invalidate(); return; }
+            if ((ModifierKeys & Keys.Control) != 0 && View == GridView.Thumbs) { if (Size_ > 0) { Size_ = Math.Max(48, Math.Min(256, Size_ + Math.Sign(e.Delta) * 24)); Resized?.Invoke(); } else Thumb += Math.Sign(e.Delta) * 24; Bars(); Invalidate(); return; }
             int n = View == GridView.Thumbs ? 1 : 3; _top = Math.Max(0, Math.Min(Math.Max(0, RowCount - PageRows), _top - Math.Sign(e.Delta) * n)); Bars(); Invalidate();
         }
 
@@ -515,14 +540,19 @@ namespace MapNow
             string key = "T" + size + v.Path + v.Time.Ticks; lock (_th) if (_th.TryGetValue(key, out var im)) return im;
             Later(key, () => { Image i = ShellImage(v.Path, size, away || Cloud.Online(v.Path)); lock (_th) { if (_th.Count > 1500) _th.Clear(); _th[key] = i; } }); return null;
         }
+        /// <summary>큰 아이콘 (미리보기 그림이 없는 파일 · 폴더): 종류마다 한 번. 파일 안은 열지 않음</summary>
+        public static Image Big(VItem v, int size)
+        {
+            if (v.Up || Vfs.KindOf(v.Path) != Place.Local) return null; bool own = !v.Dir && (v.Ext == "exe" || v.Ext == "lnk" || v.Ext == "ico") || v.Dir && v.Path.Length <= 3; string key = "I" + size + (own ? v.Path : v.Dir ? "<" : "." + v.Ext); lock (_th) if (_th.TryGetValue(key, out var im)) return im; Later(key, () => { Image i = ShellImage(v.Path, size, null, 0x4); lock (_th) _th[key] = i; }); return null;
+        }
         /// <summary>탐색기와 같은 미리보기 그림 (그림 · 영상 · 문서)</summary>
-        public static Image ShellImage(string path, int size, bool? away = null)
+        public static Image ShellImage(string path, int size, bool? away = null, int how = 0)
         {
             try
             {
                 bool stored = away ?? Vfs.KindOf(path) == Place.Local && Cloud.Online(path);   // 온라인에만 있으면 Windows 가 이미 갖고 있는 그림만 (내려받지 않음)
                 var g = typeof(IImageFactory).GUID; if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref g, out var f) != 0) return null;
-                if (f.GetImage(new Size(size, size), stored ? 0x10 | 0x8 /*INCACHEONLY | THUMBNAILONLY*/ : 0, out IntPtr h) != 0) return null;
+                if (f.GetImage(new Size(size, size), how != 0 ? how /*ICONONLY*/ : stored ? 0x10 | 0x8 /*INCACHEONLY | THUMBNAILONLY*/ : 0, out IntPtr h) != 0) return null;
                 try { using (var b = Image.FromHbitmap(h)) { if (Image.GetPixelFormatSize(b.PixelFormat) < 32) return new Bitmap(b); var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, b.PixelFormat); try { using (var a = new Bitmap(b.Width, b.Height, d.Stride, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, d.Scan0)) { var r = new Bitmap(a); return r; } } finally { b.UnlockBits(d); } } }
                 finally { DeleteObject(h); Marshal.ReleaseComObject(f); }
             }

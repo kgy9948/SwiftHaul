@@ -15,7 +15,7 @@ def bar(): return [c for c in kids(h) if 38<=rect(c)[3]<=44 and rect(c)[2]>700 a
 def tree(): return [c for c in kids(h) if rect(c)[3]>500 and 200<rect(c)[2]<260][0]
 def menus(): return [x for x in a.tops(60) if x!=h]
 g=grid(); b=bar(); t=tree(); print(rect(g),rect(b),rect(t)); names=lambda p=d:sorted(os.listdir(p)); n0=names()
-click(b,220,20); m=until(menus,5,'new menu'); time.sleep(.8); pic(m[0],'e-new'); key(m[0],0x28); key(m[0],0x0D); time.sleep(.8); q=[x for x in a.tops() if x!=h]; ok('New > Folder asks for the name',len(q)==1); e=edits(q[0])[0]; settext(e,'만든 폴더'); key(e,0x0D); until(lambda:os.path.isdir(os.path.join(d,'만든 폴더')),5,'folder'); time.sleep(.8)
+click(b,220,20); m=until(menus,5,'new menu'); time.sleep(.8); pic(m[0],'e-new'); key(m[0],0x28); key(m[0],0x0D); time.sleep(.8); q=until(lambda:[x for x in a.tops() if x!=h and edits(x)],10,'name box'); ok('New > Folder asks for the name',len(q)==1); e=edits(q[0])[0]; settext(e,'만든 폴더'); key(e,0x0D); until(lambda:os.path.isdir(os.path.join(d,'만든 폴더')),5,'folder'); time.sleep(.8)
 def pick(i=1): # toolbar undo
     click(b,508,20)
 click(b,502,20); time.sleep(1.2); ok('Undo takes the new folder away',names()==n0,set(names())^set(n0)); ok('it lies in the bin',any(x.startswith('$R') for x in os.listdir(os.path.join(RUN,'data','test-bin'))))

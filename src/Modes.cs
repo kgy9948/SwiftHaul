@@ -21,9 +21,10 @@ namespace MapNow
         public static readonly Mode Search = new Mode { Id = "search", Name = "SwiftSearch", Icon = "\uE721", Arg = "--search", Line = "이름만 치면 모든 드라이브에서 바로 찾습니다." };
         public static readonly Mode MV = new Mode { Id = "mv", Name = "SwiftMV", Icon = "\uE8AB", Arg = "--mv", Line = "파일을 빠르고 확실하게 복사하고 옮깁니다." };
         public static readonly Mode Command = new Mode { Id = "command", Name = "SwiftCommand", Icon = "\uE89A", Arg = "--command", Line = "두 창으로 파일을 정리하고 다룹니다." };
-        public static readonly Mode[] All = { Search, MV, Command };
-        /// <summary>번역한 글의 {S} {M} {C} 를 모드 이름으로</summary>
-        public static string Fill(string s) => I18n.T(s).Replace("{S}", Search.Name).Replace("{M}", MV.Name).Replace("{C}", Command.Name);
+        public static readonly Mode Explorer = new Mode { Id = "explore", Name = "SwiftExplorer", Icon = "\uEC50", Arg = "--explore", Line = "탐색기처럼 쓰되 탭으로 열고, 나누고, 떼어 냅니다." };
+        public static readonly Mode[] All = { Search, MV, Command, Explorer };
+        /// <summary>번역한 글의 {S} {M} {C} {E} 를 모드 이름으로</summary>
+        public static string Fill(string s) => I18n.T(s).Replace("{S}", Search.Name).Replace("{M}", MV.Name).Replace("{C}", Command.Name).Replace("{E}", Explorer.Name);
         public static Mode Of(string id) => All.FirstOrDefault(m => m.Id == id);
 
         /// <summary>지금 창의 모드</summary>
@@ -66,11 +67,11 @@ namespace MapNow
         int _hot = -1; readonly ToolTip _tt = new ToolTip { InitialDelay = 400 }; public event Action<Mode> Pick; public bool Small;
         public ModeBar() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true); TabStop = false; Cursor = Cursors.Hand; AccessibleRole = AccessibleRole.PageTabList; Disposed += (s, e) => _tt.Dispose(); }
         int W(int i) => T.Dpi(Small ? 40 : 34) + (Small ? 0 : TextRenderer.MeasureText(Modes.All[i].Name, T.Cur.Bold).Width + T.Dpi(6));
-        public int Wanted(bool small) { bool o = Small; Small = small; int n = Enumerable.Range(0, 3).Sum(W); Small = o; return n; }
+        public int Wanted(bool small) { bool o = Small; Small = small; int n = Enumerable.Range(0, Modes.All.Length).Sum(W); Small = o; return n; }
         Rectangle R(int i) { int x = 0; for (int k = 0; k < i; k++) x += W(k); return new Rectangle(x, T.Dpi(4), W(i) - T.Dpi(3), Height - T.Dpi(8)); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var t = T.Cur; var g = e.Graphics; g.Clear(t.TitleBar); Theme.HQ(g); using (var f = new Font("Segoe MDL2 Assets", T.Pt(t.FontSize + 0.5f))) for (int i = 0; i < 3; i++)
+            var t = T.Cur; var g = e.Graphics; g.Clear(t.TitleBar); Theme.HQ(g); using (var f = new Font("Segoe MDL2 Assets", T.Pt(t.FontSize + 0.5f))) for (int i = 0; i < Modes.All.Length; i++)
                 {
                     var m = Modes.All[i]; var r = R(i); bool on = m == Modes.Now; if (on || i == _hot) using (var p = Theme.RoundRect(r, T.Dpi(6))) using (var b = new SolidBrush(on ? Kit.Mix(t.TitleBar, t.Accent, t.Dark ? 0.30 : 0.16) : Kit.Mix(t.TitleBar, t.Text, 0.07))) g.FillPath(b, p); var fg = on ? t.Text : t.SubText;
                     TextRenderer.DrawText(g, m.Icon, f, new Rectangle(r.X, r.Y, Small ? r.Width : T.Dpi(32), r.Height), on ? t.Accent : fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding); if (!Small) TextRenderer.DrawText(g, m.Name, on ? t.Bold : t.Font, new Rectangle(r.X + T.Dpi(30), r.Y, r.Width - T.Dpi(30), r.Height), fg, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
@@ -78,11 +79,11 @@ namespace MapNow
         }
         /// <summary>단추가 없는 자리는 제목 표시줄 그대로 (끌어서 옮기기)</summary>
         protected override void WndProc(ref Message m) { if (m.Msg == 0x84) { long l = (long)m.LParam; if (Hit(PointToClient(new Point((short)(l & 0xFFFF), (short)(l >> 16 & 0xFFFF)))) < 0) { m.Result = (IntPtr)(-1); return; } } base.WndProc(ref m); }
-        int Hit(Point p) { for (int i = 0; i < 3; i++) if (R(i).Contains(p)) return i; return -1; }
+        int Hit(Point p) { for (int i = 0; i < Modes.All.Length; i++) if (R(i).Contains(p)) return i; return -1; }
         protected override void OnMouseMove(MouseEventArgs e) { int h = Hit(e.Location); if (h == _hot) return; _hot = h; Invalidate(); _tt.SetToolTip(this, h < 0 ? "" : Modes.All[h].Name + "  (Alt+" + (h + 1) + ")\n" + I18n.T(Modes.All[h].Line)); }
         protected override void OnMouseLeave(EventArgs e) { _hot = -1; Invalidate(); } protected override void OnMouseDown(MouseEventArgs e) { int h = Hit(e.Location); if (h >= 0 && e.Button == MouseButtons.Left) Pick?.Invoke(Modes.All[h]); }
         protected override AccessibleObject CreateAccessibilityInstance() => new Acc(this);
-        sealed class Acc : ControlAccessibleObject { readonly ModeBar _b; public Acc(ModeBar b) : base(b) { _b = b; } public override string Name { get => I18n.T("모드"); set { } } public override string Value { get => Modes.Now.Name; set { } } public override int GetChildCount() => 3; public override AccessibleObject GetChild(int i) => new One(_b, i); }
+        sealed class Acc : ControlAccessibleObject { readonly ModeBar _b; public Acc(ModeBar b) : base(b) { _b = b; } public override string Name { get => I18n.T("모드"); set { } } public override string Value { get => Modes.Now.Name; set { } } public override int GetChildCount() => Modes.All.Length; public override AccessibleObject GetChild(int i) => new One(_b, i); }
         sealed class One : AccessibleObject { readonly ModeBar _b; readonly int _i; public One(ModeBar b, int i) { _b = b; _i = i; } public override string Name { get => Modes.All[_i].Name; set { } } public override AccessibleRole Role => AccessibleRole.PageTab; public override AccessibleStates State => Modes.Now == Modes.All[_i] ? AccessibleStates.Selected : AccessibleStates.Selectable; public override Rectangle Bounds => _b.RectangleToScreen(_b.R(_i)); public override void DoDefaultAction() => _b.Pick?.Invoke(Modes.All[_i]); public override string DefaultAction => I18n.T("바꾸기"); public override AccessibleObject Parent => _b.AccessibilityObject; }
     }
 
@@ -136,6 +137,7 @@ namespace MapNow
             Color line = Kit.Mix(t.Window, t.Text, 0.16), soft = Kit.Mix(t.Window, t.Text, 0.08), ac = t.Accent, acs = Kit.Mix(t.Window, t.Accent, 0.35);
             if (m == Modes.Search) { Box(.06f, .10f, .88f, .17f, soft, 4); Box(.09f, .165f, .20f, .05f, ac); for (int i = 0; i < 5; i++) { float y = .38f + i * .115f; if (i == 0) Box(.06f, y - .03f, .88f, .105f, acs, 3); Box(.09f, y, .04f, .05f, i == 0 ? ac : line); Box(.16f, y, .24f - i % 3 * .04f, .05f, line); Box(.50f, y, .28f, .05f, soft); Box(.84f, y, .08f, .05f, soft); } }
             else if (m == Modes.MV) { Box(.08f, .16f, .26f, .30f, soft, 4); Box(.66f, .16f, .26f, .30f, soft, 4); Box(.13f, .24f, .16f, .05f, line); Box(.13f, .33f, .11f, .05f, line); Box(.71f, .24f, .16f, .05f, line); using (var pen = new Pen(ac, T.Dpi(3)) { EndCap = System.Drawing.Drawing2D.LineCap.ArrowAnchor }) g.DrawLine(pen, r.X + r.Width * .39f, r.Y + r.Height * .31f, r.X + r.Width * .61f, r.Y + r.Height * .31f); Box(.08f, .60f, .84f, .07f, soft, 3); Box(.08f, .60f, .54f, .07f, ac, 3); Box(.08f, .78f, .84f, .07f, soft, 3); Box(.08f, .78f, .22f, .07f, acs, 3); }
+            else if (m == Modes.Explorer) { Box(.05f, .08f, .26f, .10f, ac, 3); Box(.33f, .09f, .22f, .09f, soft, 3); Box(.57f, .09f, .22f, .09f, soft, 3); Box(.05f, .22f, .90f, .09f, soft, 3); Box(.08f, .245f, .30f, .04f, line); Box(.05f, .36f, .20f, .54f, soft, 3); for (int i = 0; i < 4; i++) Box(.08f, .42f + i * .11f, .13f, .045f, i == 1 ? ac : line); for (int i = 0; i < 6; i++) { float x = .30f + i % 3 * .22f, y = .38f + i / 3 * .27f; Box(x, y, .15f, .15f, i == 0 ? acs : soft, 3); Box(x + .02f, y + .18f, .11f, .04f, line); } }
             else { Box(.05f, .10f, .15f, .80f, soft, 3); for (int s = 0; s < 2; s++) { float x = .24f + s * .37f; Box(x, .10f, .33f, .80f, soft, 3); Box(x + .02f, .14f, .16f, .05f, s == 0 ? ac : line); for (int i = 0; i < 5; i++) Box(x + .03f, .28f + i * .115f, .22f - (i + s) % 3 * .04f, .05f, i == 1 && s == 0 ? ac : line); } for (int i = 0; i < 4; i++) Box(.075f, .18f + i * .13f, .10f, .05f, line); }
         }
     }

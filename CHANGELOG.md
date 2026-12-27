@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.11.0 (2026-12-27) — SwiftExplorer: 탐색기처럼, 탭과 나누기까지 · SwiftExplorer: like Explorer, with tabs and split view
+- **네 번째 모드 SwiftExplorer**: 보통 탐색기와 같은 모습입니다. 뒤로 · 앞으로 · 위로, 주소(눌러서 직접 입력), 폴더 안에서 찾기, 새로 만들기 · 잘라내기 · 복사 · 이름 바꾸기, 정렬 · 보기, 왼쪽 폴더 나무, 오른쪽 미리보기, 아래 상태 줄. 안쪽은 SwiftCommand 의 것이라 되돌리기 · 압축 파일 · 서버 · 휴대폰 · 여러 개 이름 바꾸기 · 체크섬도 그대로 됩니다
+- **탭**: 새로 열기 · 닫기 · 복제 · 고정 · 이름 · 색 · 끌어서 옮기기 · 닫은 탭 다시 열기, Ctrl · Shift 로 여러 탭을 골라 함께 닫기, 탭 위에 파일 놓기, 묶음으로 저장해 함께 열기. 켤 때 열어 둔 탭과 창이 그대로 돌아옵니다
+- **나누기**: 탭 하나에 폴더 둘을 나란히 또는 위아래로 (Ctrl+\). 저마다 지나온 길이 있고, 단추나 Ctrl+F5 · Ctrl+F6 으로 반대쪽에 복사 · 이동하고, 두 목록을 함께 굴릴 수 있습니다
+- **떼기**: 탭을 끌어내면 새 창, 다시 끌어다 놓으면 탭, 목록의 가장자리에 놓으면 나란히 보기
+- **보기**: 아주 큰 아이콘 · 큰 · 보통 · 작은 아이콘 · 간단히 · 자세히 · 타일 · 내용 (Ctrl+Shift+1 ~ 8). 폴더마다 기억합니다
+- 파일 5만 개인 폴더가 0.2초 남짓에 열립니다. 대답이 없는 드라이브나 네트워크 폴더가 창을 멈추지 않습니다 (SwiftCommand 도)
+- 켤 때 들어갈 모드로 고를 수 있고, 명령줄은 `swifthaul explore 폴더`, 모드 바꾸기는 Alt+4
+
+---
+- **A fourth mode, SwiftExplorer**: looks like the ordinary Explorer. Back, forward and up, address (click to type), search in the folder, new, cut, copy, rename, sort and view, the folder tree on the left, preview on the right, status bar below. Inside it is SwiftCommand, so undo, archives, servers, phones, bulk rename and checksums work the same
+- **Tabs**: open, close, duplicate, pin, name, colour, move by dragging, reopen closed ones, choose several with Ctrl or Shift and close them together, drop files onto a tab, save a set and open it together. The tabs and windows you left open come back at the next start
+- **Split view**: two folders in one tab, side by side or one above the other (Ctrl+\), each with its own history. Copy or move to the other side with a button or Ctrl+F5 and Ctrl+F6, and scroll both together if you like
+- **Pull out**: drag a tab out for a window of its own, drag it back to make it a tab again, drop it at the edge of a list to see both side by side
+- **Views**: extra large, large, medium and small icons, list, details, tiles and content (Ctrl+Shift+1 to 8), remembered per folder
+- A folder with 50,000 files opens in a little over 0.2 seconds. A drive or network folder that doesn't answer no longer holds up the window (in SwiftCommand too)
+- It can be the mode the app starts in, `swifthaul explore <folder>` opens it from the command line, and Alt+4 switches to it
+
 ## 1.10.2 (2026-12-27) — 처음 누른 단축키에도 바로 뜨는 찾기 · Search opens at once, also the first time
 - **찾기 단축키를 켜진 뒤 처음 누르면 막대나 창이 0.3 ~ 0.5초 늦게 뜨던 것.** 이제 처음에도 바로 뜹니다 (잰 값 0.05초 안쪽). 켜지고 조금 뒤, 보이지 않게 미리 준비해 둡니다
 - 준비가 끝나기 전에 눌러도 자리가 먼저 뜨고, 그동안 친 글자는 뒤의 프로그램이 아니라 막대로 들어갑니다

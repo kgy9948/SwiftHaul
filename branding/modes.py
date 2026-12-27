@@ -1,4 +1,4 @@
-# 세 모드의 아이콘 (SwiftHaul 아이콘과 같은 판 · 색에 모드마다 다른 그림).  python branding/modes.py
+# 네 모드의 아이콘 (SwiftHaul 아이콘과 같은 판 · 색에 모드마다 다른 그림).  python branding/modes.py
 from PIL import Image, ImageDraw
 import os
 S=8; HERE=os.path.dirname(os.path.abspath(__file__)); CREAM=(255,249,236,255); GOLD=(255,203,61,255)
@@ -20,8 +20,10 @@ def mv(d):
     line(d,((32,43),(69,43)),7.5); line(d,((58,31.5),(70,43),(58,54.5)),7.5); line(d,((50,68),(76,68)),7.5,GOLD); line(d,((38,68),(38.1,68)),7.5,GOLD)
 def command(d):
     rr(d,30,31,21,46,5,CREAM); rr(d,57,31,21,46,5,CREAM); rr(d,34.5,37,12,5.5,2.7,(10,111,184,255)); rr(d,34.5,47,12,5.5,2.7,GOLD); rr(d,61.5,37,12,5.5,2.7,(10,111,184,255)); rr(d,61.5,47,12,5.5,2.7,(57,138,197,255)); rr(d,34.5,57,8,5.5,2.7,(57,138,197,255)); rr(d,61.5,57,9,5.5,2.7,(57,138,197,255))
-sheet=Image.new('RGBA',(3*140,300),(243,243,243,255)); ImageDraw.Draw(sheet).rectangle((0,150,420,300),fill=(24,24,27,255))
-for k,f in enumerate((search,mv,command)):
+def explore(d):
+    rr(d,30,29,20,11,4,GOLD); rr(d,53,31,16,9,3.5,(57,138,197,255)); rr(d,30,37,48,41,6,CREAM); rr(d,35,44,9,28,3,(57,138,197,255)); rr(d,49,45,23,5.5,2.7,(10,111,184,255)); rr(d,49,55.5,18,5.5,2.7,(57,138,197,255)); rr(d,49,66,21,5.5,2.7,(57,138,197,255))
+sheet=Image.new('RGBA',(4*140,300),(243,243,243,255)); ImageDraw.Draw(sheet).rectangle((0,150,560,300),fill=(24,24,27,255))
+for k,f in enumerate((search,mv,command,explore)):
     im=base(); f(ImageDraw.Draw(im)); sz=[256,64,48,40,32,24,20,16]; ims=[im.resize((s,s),Image.LANCZOS) for s in sz]; ims[0].save(os.path.join(HERE,f.__name__+'.ico'),sizes=[(s,s) for s in sz],append_images=ims[1:])
     for y in (10,160): sheet.alpha_composite(ims[0].resize((96,96),Image.LANCZOS),(k*140+6,y)); sheet.alpha_composite(ims[4],(k*140+104,y)); sheet.alpha_composite(ims[7],(k*140+108,y+50))
 sheet.save(os.path.join(HERE,'..','bin','modes.png'))

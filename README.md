@@ -9,13 +9,16 @@
 
 ![SwiftSearch](docs/img/search-dark.png)
 
-## 세 가지 모드, 한 창
-창 위쪽 단추(Alt+1 · 2 · 3)로 닫지 않고 바꿉니다. 처음 켤 때 들어갈 모드를 고르고, 설정에서 언제든 바꿉니다.
+## 네 가지 모드, 한 창
+창 위쪽 단추(Alt+1 · 2 · 3 · 4)로 닫지 않고 바꿉니다. 처음 켤 때 들어갈 모드를 고르고, 설정에서 언제든 바꿉니다.
 | 모드 | |
 |---|---|
 | **SwiftSearch** | 이름만 치면 모든 드라이브에서 바로 찾기 |
 | **SwiftMV** | 빠르고 확실한 복사 · 이동 (작업 · 대기열 · 새 작업) |
 | **SwiftCommand** | 두 창 파일 관리자 |
+| **SwiftExplorer** | 탐색기처럼: 탭 · 나누기 · 떼어 낸 창 |
+
+![SwiftExplorer](docs/img/explorer-light.png)
 
 ## SwiftSearch — 파일 이름으로 바로 찾기
 - **치는 동안 바로**: 100만 개에서 한 번 찾는 데 6 ~ 30 ms, 바뀐 파일은 저절로 반영. 색인 파일 31 MB, 알림 영역에서 기다릴 때 메모리 약 80 MB (100만 개 기준, 지어낸 이름으로 잼)
@@ -148,7 +151,7 @@ swifthaul shell dragdrop on | off
 - 설치 파일 · 포터블: `bash NowKit/package.sh SwiftHaul`
 
 ## English
-SwiftHaul has three modes in one window (buttons at the top, Alt+1 · 2 · 3): **SwiftSearch** finds files by name on every drive while you type, **SwiftMV** copies and moves, **SwiftCommand** is the two-pane file manager. SwiftCommand can also look like Explorer (one pane with a folder tree), has undo and redo for everything it does, opens the Recycle Bin like a folder, groups files and shows picture, music and document details. SwiftSearch understands Everything's search language, follows changes live, opens with a hotkey as a window or as a bar near the top of the screen (which also starts programs and does sums), can line up the matching letters of every result right below what you type (look B), and indexes either without any rights or, with one administrator prompt, through a small read-only service that also covers folders you can't open yourself.
+SwiftHaul has four modes in one window (buttons at the top, Alt+1 · 2 · 3 · 4): **SwiftSearch** finds files by name on every drive while you type, **SwiftMV** copies and moves, **SwiftCommand** is the two-pane file manager, **SwiftExplorer** looks like the ordinary Explorer with tabs, split view and tabs you can pull out into windows. SwiftCommand can also look like Explorer (one pane with a folder tree), has undo and redo for everything it does, opens the Recycle Bin like a folder, groups files and shows picture, music and document details. SwiftSearch understands Everything's search language, follows changes live, opens with a hotkey as a window or as a bar near the top of the screen (which also starts programs and does sums), can line up the matching letters of every result right below what you type (look B), and indexes either without any rights or, with one administrator prompt, through a small read-only service that also covers folders you can't open yourself.
 
 SwiftHaul is also a two-pane file manager: Places on the left, two panes with a copy/move bridge between them, and a shelf with preview, log, jobs and a command line. Press Ctrl+Shift+P to find any command. Archives, SFTP/FTP/WebDAV servers, phones and the registry open like folders, with bulk rename, search, duplicates, folder sync, compare, checksums, a viewer and an editor built in.
 

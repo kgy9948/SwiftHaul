@@ -1686,3 +1686,63 @@ Enter 열기 · Ctrl+Enter 폴더 · Tab 자세히 · Ctrl+Tab 큰 창에서 · 
 대상에 똑같은 것이 이미 있어 원본만 지운 {0}개는 돌아오지 않습니다 (대상에 그대로 있음).	{0} files that were already in the target do not come back (they are still in the target).
 여는 중…	Opening…
 색인을 여는 중… 먼저 쳐 두면 바로 찾습니다	Opening the index… type now, it searches as soon as it is ready
+탐색기	Explorer
+탐색기처럼 쓰되 탭으로 열고, 나누고, 떼어 냅니다.	Works like Explorer, with tabs you can split and pull out into windows.
+오른쪽으로 나누기	Split to the right
+아래로 나누기	Split downwards
+두 보기 함께 굴리기	Scroll both views together
+다른 보기로	To the other view
+다른 보기로 복사	Copy to the other view
+다른 보기로 이동	Move to the other view
+새 창	New window
+새 창에서 열기	Open in a new window
+이 폴더에서 찾기	Search this folder
+전체 화면	Full screen
+아주 큰 아이콘	Extra large icons
+큰 아이콘	Large icons
+보통 아이콘	Medium icons
+작은 아이콘	Small icons
+타일	Tiles
+색인을 여는 중입니다. 잠시 뒤 다시 찾아 주세요.	The index is being opened. Please search again in a moment.
+여기서는 찾을 수 없습니다. 목록 거르기를 써 주세요.	Searching isn't possible here. Please use the list filter.
+{0} 에서 찾기	Search {0}
+뒤에 {0}개	{0} more waiting
+눌러서 자세히	click for details
+정렬	Sort
+탭 {0}개를 이름 붙여 저장합니다. 나중에 함께 열 수 있습니다.	Saves {0} tabs under a name, so that you can open them together later.
+색 없음	No colour
+빨강	Red
+주황	Orange
+노랑	Yellow
+초록	Green
+파랑	Blue
+보라	Purple
+분홍	Pink
+색	Colour
+탭	Tabs
+탭 목록 · 묶음	Tab list and sets
+탭 {0}개	{0} tabs
+나란히 보기	side by side
+여기에 넣기	put it here
+탭 {0}개 닫기	Close {0} tabs
+새 창으로	Move to a new window
+묶음으로 저장…	Save as a set…
+탭 복제	Duplicate tab
+고정 풀기	Unpin
+고정	Pin
+이름 붙이기…	Name…
+탭 이름 (비우면 폴더 이름)	Tab name (empty: the folder's name)
+나누기 풀기	End the split
+보는 탭 오른쪽에 나란히	Next to the current tab, right
+보는 탭 아래에 나란히	Next to the current tab, below
+오른쪽 탭 모두 닫기	Close tabs to the right
+켤 때 열어 둔 탭 다시 열기	Reopen the tabs at the next start
+이 창의 탭들을 묶음으로 저장…	Save this window's tabs as a set…
+묶음 열기: {0}	Open set: {0}
+여기에 열기	Open here
+새 창에 열기	Open in a new window
+묶음 지우기	Delete this set
+새 탭이 여는 곳	New tabs open
+보던 폴더	The same folder
+탭 · 나누기 · 새 창. 기능은 SwiftCommand 와 같습니다	Tabs, split view and windows. The functions are those of SwiftCommand
+모드를 주세요: search · mv · command · explore · bar	Give a mode: search, mv, command, explore or bar

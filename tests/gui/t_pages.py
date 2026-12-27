@@ -21,11 +21,13 @@ if __name__=='__main__':
     a.kill(); time.sleep(.5)
     # 2. 아무렇게나 오가기
     setup({'mode.start':'command','tray.told':True}); drive(); a=App('',{'SWIFT_TEST_PHONE':'30|Made-up Phone','SWIFT_TEST_PROBE':PF}); r=random.Random(7); time.sleep(2); bad=[]; mem0=None
-    main=lambda:[x for x in a.tops(600) if 'SwiftHaul' in title(x)]
+    main=lambda:[x for x in a.tops(600) if 'SwiftHaul' in title(x) or 'SwiftExplorer' in title(x)]
     keys_='mode mode mode home side side side side again again two rebuild hot theme resize'.split(); log=[]
     for i in range(STEPS):
-        h=until(main,20,'main window')[0]; p=probe(a); st=r.choice(keys_); log.append((st,p['page']))
-        if st=='mode': b=modebar(h); w=rect(b)[2]; click(b,round((40+r.randrange(3)*120)*S),round(18*S))
+        h=until(main,20,'main window')[0]; p=probe(a); ck=p['page'] in('jobs','new','settings') and not side(h) and (time.sleep(1) or not side(h))
+        if ck: print('BAD no menu',i,log[-5:],[(rect(c),cls(c)[-6:]) for c in kids(h)][:12],{q:v for q,v in p.items() if q[:2]in('n.','v.','pa','mo','fo')}); pic(h,'pg-nomenu'); break
+        st=r.choice(keys_); log.append((st,p['page']))
+        if st=='mode': b=min([c for c in kids(h) if abs(rect(c)[1]-rect(h)[1])<12*S and rect(c)[3]<60*S],key=lambda c:rect(c)[0]); k_=r.randrange(4); click(b,round((20+k_*40 if p['page']=='explore' else 40+k_*125)*S),round(18*S))
         elif st=='home' and p['page'] in('jobs','new','settings') and p['mode']=='command': row(h,0,False)
         elif st in('side','again'):
             if p['page']=='files' and p['v.Rail']==1: row(h,r.randrange(3),True)
@@ -37,8 +39,8 @@ if __name__=='__main__':
         elif st in('rebuild','theme'): p1=C.c_int(0); u.PostMessageW(host(a),0x8052,r.randrange(4),0); time.sleep(.6)
         elif st=='hot': hot(a); time.sleep(.3); [key((edits(x) or [x])[0],0x1B) for x in a.tops(300) if x!=h and x not in main()[:1]]
         elif st=='resize': u.SetWindowPos(h,None,0,0,r.randrange(780,1500),r.randrange(540,950),0x16)
-        time.sleep(.05); h=until(main,20,'main window')[0]; p=probe(a); pg=p['page']; want=(1 if pg=='files' else 0)
-        good=p['pages']==1 and p['n.Rail']==want and p['n.Fm']==want and p['n.TNav']==1 and p['n.ModeBar']==1 and p['n.SearchView']==(1 if pg=='search' else 0) and p['n.PreviewBox']<=1 and p['v.Rail']+p['v.FolderTree']+p['v.TNav']<=1 and p['e.Ops.Touched']<=1+want+p['n.FolderTree'] and p['e.OpLog.Changed']<=want and p['e.Icons.Ready']<=2+p['forms']+p['n.FolderTree'] and p['e.UndoLog.Changed']<=want+1 and p['e.Jobs.Changed']<=1 and len(side(h))<=1
+        time.sleep(.05); h=until(main,20,'main window')[0]; p=probe(a); pg=p['page']; want=(1 if pg=='files' else 0); xp=(1 if pg=='explore' else 0)
+        good=p['pages']==1 and p['n.Rail']==want and p['n.Fm']==want+xp and p['n.TNav']==1 and p['n.ModeBar']==1 and p['n.SearchView']==(1 if pg=='search' else 0) and p['n.PreviewBox']<=1 and p['n.Pane']==2*(want+xp) and p['x.live']<=1+xp and p['v.Rail']+p['v.FolderTree']+p['v.TNav']<=1 and p['e.Ops.Touched']<=1+want+xp+p['n.FolderTree'] and p['e.OpLog.Changed']<=want+xp and p['e.Icons.Ready']<=2+p['forms']+p['n.FolderTree'] and p['e.UndoLog.Changed']<=want+xp+1 and p['e.Jobs.Changed']<=1 and len(side(h))<=1
         if not good: bad.append((i,st,p)); pic(h,'pg-bad%d'%len(bad)); print('BAD',i,st,p,flush=True)
         if len(bad)>3: break
         if i==STEPS//5: mem0=(res(a),p)

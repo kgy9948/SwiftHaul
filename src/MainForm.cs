@@ -31,6 +31,7 @@ namespace MapNow
             if (req != null) _pending = req;
             AddFillPage("search", "찾기", "\uE721", BuildSearch);
             AddFillPage("files", "파일", "\uE8B7", BuildFiles);
+            AddFillPage("explore", "탐색기", "\uEC50", BuildExplore);
             AddFillPage("jobs", "작업", "\uE8AB", BuildJobs);
             AddPage("new", "새 작업", "\uE710", BuildNew);
             ExtraSettings = BuildMore;
@@ -68,16 +69,17 @@ namespace MapNow
         // ═══════════ 모드: 같은 창에서 내용만 바꿈 ═══════════
         readonly ModeBar _modes; readonly List<TNav.Item> _menu; public SearchView Search => SearchView.Live != null && Page == "search" ? SearchView.Live : null;
         static readonly Dictionary<string, string> _at = new Dictionary<string, string>();   // 모드마다 보던 화면
-        static string Home(Mode m) => m == Modes.Search ? "search" : m == Modes.MV ? "jobs" : "files";
+        static string Home(Mode m) => m == Modes.Search ? "search" : m == Modes.MV ? "jobs" : m == Modes.Explorer ? "explore" : "files";
         /// <summary>왼쪽 메뉴를 모드에 맞게</summary>
-        void Menu_() { var on = Modes.Now == Modes.Search ? new[] { "search", "settings" } : Modes.Now == Modes.MV ? new[] { "jobs", "new", "settings" } : new[] { "files", "jobs", "new", "settings" }; Nav.Items.Clear(); foreach (var i in _menu) if (i.Separator || on.Contains(i.Key)) Nav.Items.Add(i); Nav.Invalidate(); if (Page == null && Fresh) { StartPage = Home(Modes.Now); Fresh = false; } }
+        void Menu_() { var on = Modes.Now == Modes.Search ? new[] { "search", "settings" } : Modes.Now == Modes.MV ? new[] { "jobs", "new", "settings" } : Modes.Now == Modes.Explorer ? new[] { "explore", "jobs", "new", "settings" } : new[] { "files", "jobs", "new", "settings" }; Nav.Items.Clear(); foreach (var i in _menu) if (i.Separator || on.Contains(i.Key)) Nav.Items.Add(i); Nav.Invalidate(); if (Page == null && Fresh) { StartPage = Home(Modes.Now); Fresh = false; } }
         /// <summary>새로 여는 창 (테마를 바꿔 다시 만든 창이면 보던 화면 그대로)</summary>
         public static bool Fresh = true; static string Title(Mode m) => m.Name + " — " + Kit.Meta.Name;
         public void SetMode(Mode m, string page = null)
         {
             if (m == null) return; bool same = m == Modes.Now; if (same && page == null && Page != null) { if (Page == "settings") ShowPage(Home(m)); return; } if (Page != null && Page != "settings") _at[Modes.Now.Id] = Page; Modes.Now = m; Modes.Last = m; Menu_(); Text = Title(m); ShowPage(page ?? (_at.TryGetValue(m.Id, out var p) ? p : Home(m))); _modes.Invalidate(); Invalidate(new Rectangle(0, 0, Width, TitleH)); Modes.Identify(this, m);
         }
-        void PlaceModes() { if (_modes == null) return; int x = T.Dpi(36), room = Math.Max(T.Dpi(120), ClientSize.Width - T.Dpi(142) - x); _modes.Small = _modes.Wanted(false) > room; _modes.SetBounds(x, 0, room, TitleH - 1); _modes.Invalidate(); }
+        /// <summary>제목 표시줄: 모드 단추. SwiftExplorer 에서는 단추를 작게 하고 그 옆에 탭을 놓음</summary>
+        void PlaceModes() { if (_modes == null) return; int x = T.Dpi(36), room = Math.Max(T.Dpi(120), ClientSize.Width - T.Dpi(142) - x); var ex = Exp; if (ex != null) { _modes.Small = true; int mw = Math.Min(room / 2, _modes.Wanted(true)); ex.Strip.SetBounds(x + mw, 0, room - mw, TitleH - 1); room = mw; } else _modes.Small = _modes.Wanted(false) > room; _modes.SetBounds(x, 0, room, TitleH - 1); _modes.Invalidate(); }
         protected override void OnResize(EventArgs e) { base.OnResize(e); PlaceModes(); }
         /// <summary>처음 물음이 끝난 뒤: 고른 대로</summary>
         void AfterAsk() { Modes.Asked = true; Host.Cur?.ApplyHotkey(true); var m = Modes.AtStart(); if (m != null && m != Modes.Now) SetMode(m); }
@@ -141,15 +143,18 @@ namespace MapNow
 
         // ═══════════ 파일 (두 창 파일 관리자) ═══════════
         Control BuildFiles() { Nav.Visible = false; return new Fm(this); }
+        Explorer _exp; /// <summary>지금 화면이 SwiftExplorer 면 그것</summary>
+        public Explorer Exp => _exp != null && !_exp.IsDisposed && Page == "explore" ? _exp : null;
+        Control BuildExplore() { Nav.Visible = false; ExStore.Load(); var x = _exp = new Explorer(this, ExStore.Main); Controls.Add(x.Strip); x.Strip.BringToFront(); x.OnTitle(() => { if (Exp == x) Text = x.Now.Title + " — " + Modes.Explorer.Name; }); x.Disposed += (s, e) => { if (_exp == x) _exp = null; }; BeginInvoke(new Action(() => { PlaceModes(); if (Exp == x) { Text = x.Now.Title + " — " + Modes.Explorer.Name; x.F.Act.Grid.Focus(); Host.Cur?.TornBack(); } })); return x; }
         Control BuildSearch() { Nav.Visible = false; return new SearchView(this, null); }
-        protected override void OnLeavePage(string key) { if (key == "files" || key == "search") Nav.Visible = true; }
-        protected override bool ProcessCmdKey(ref Message msg, Keys keyData) { if ((keyData & Keys.Modifiers) == Keys.Alt && (keyData & Keys.KeyCode) >= Keys.D1 && (keyData & Keys.KeyCode) <= Keys.D3) { SetMode(Modes.All[(keyData & Keys.KeyCode) - Keys.D1]); return true; } if ((keyData == (Keys.Control | Keys.Z) || keyData == (Keys.Control | Keys.Y)) && (Page == "jobs" || Page == "new") && !(ActiveControl is TextBoxBase)) { UndoNow(keyData == (Keys.Control | Keys.Y)); return true; } if (Page == "search" && Search != null && Search.Key(keyData)) return true; if (Page == "files" && Fm.Cur != null && Fm.Cur.Key(keyData)) return true; return base.ProcessCmdKey(ref msg, keyData); }
+        protected override void OnLeavePage(string key) { if (key == "files" || key == "search" || key == "explore") Nav.Visible = true; if (key == "explore" && _exp != null) { _exp.F.Leave(); Controls.Remove(_exp.Strip); _exp = null; PlaceModes(); Text = Title(Modes.Now); } }
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData) { if ((keyData & Keys.Modifiers) == Keys.Alt && (keyData & Keys.KeyCode) >= Keys.D1 && (keyData & Keys.KeyCode) <= Keys.D4) { SetMode(Modes.All[(keyData & Keys.KeyCode) - Keys.D1]); return true; } if ((keyData == (Keys.Control | Keys.Z) || keyData == (Keys.Control | Keys.Y)) && (Page == "jobs" || Page == "new") && !(ActiveControl is TextBoxBase)) { UndoNow(keyData == (Keys.Control | Keys.Y)); return true; } if (Page == "search" && Search != null && Search.Key(keyData)) return true; if (Page == "files" && Fm.Cur != null && Fm.Cur.Key(keyData)) return true; if (Exp != null && Exp.Key(keyData)) return true; return base.ProcessCmdKey(ref msg, keyData); }
 
         static (ConflictChoice, bool) AskUi(Job j, ConflictInfo ci)
         {
             var res = (ConflictChoice.Skip, false);
             var f = Cur; if (f == null || f.IsDisposed) { try { Host.Cur?.Invoke(new Action(() => res = Dlg.Conflict(Form.ActiveForm, ci))); } catch { } return res; }
-            try { f.Invoke(new Action(() => { _sel = j; if (f.Page != "files" && f.Page != "search") { f.ShowPage("jobs"); f.Activate(); } res = Dlg.Conflict(f, ci); })); } catch { }
+            try { f.Invoke(new Action(() => { _sel = j; if (f.Page != "files" && f.Page != "search" && f.Page != "explore") { f.ShowPage("jobs"); f.Activate(); } res = Dlg.Conflict(f, ci); })); } catch { }
             return res;
         }
         static bool ConfirmUi(Job j, string msg)
@@ -578,9 +583,10 @@ namespace MapNow
             Full(ac2, Sub(I18n.T("안드로이드는 SD 카드에 파일을 하나 만들 때마다 미디어 처리를 기다려 한 줄로는 매우 느립니다. 여러 줄로 동시에 보내 그 기다림을 겹칩니다 (SD 카드에 작은 파일 5,000개: adb push 약 33분 → SwiftHaul 8줄 2분).")));
             f.Controls.Add(ac2);
 
+            var xc = new TCard(Modes.Explorer.Name, "탭 · 나누기 · 새 창. 기능은 SwiftCommand 와 같습니다"); var xk = new TCheck("켤 때 열어 둔 탭 다시 열기") { Checked = ExStore.Keep }; xk.CheckedChanged += (s, e) => ExStore.Keep = xk.Checked; var xh = new TSegment(I18n.T("내 PC"), I18n.T("보던 폴더")) { SelectedIndex = ExStore.Home == "same" ? 1 : 0 }; xh.SelectedIndexChanged += (s, e) => ExStore.Home = xh.SelectedIndex == 1 ? "same" : ""; Row(xc, "새 탭이 여는 곳", xh); Full(xc, xk); f.Controls.Add(xc);
             var fc = new TCard("파일 화면", "두 창 파일 관리자 — 자세한 것은 파일 화면에서 Ctrl+Shift+P (명령 찾기)");
             TCheck FC(string text, string key, bool def) { var c0 = new TCheck(text) { Checked = Kit.GetBool(key, def) }; c0.CheckedChanged += (s, e) => Kit.Set(key, c0.Checked); return c0; }
-            FmState.Load(); var lay = new TSegment(I18n.T("두 창"), I18n.T("한 창 + 폴더 나무")) { SelectedIndex = FmState.One ? 1 : 0 }; lay.SelectedIndexChanged += (s, e) => { FmState.One = lay.SelectedIndex == 1; FmState.Dual = !FmState.One; FmState.Save(); }; Row(fc, "배치", lay);
+            FmState.Load(); var lay = new TSegment(I18n.T("두 창"), I18n.T("한 창 + 폴더 나무")) { SelectedIndex = FmState.Main.One ? 1 : 0 }; lay.SelectedIndexChanged += (s, e) => { FmState.Main.One = lay.SelectedIndex == 1; FmState.Main.Dual = !FmState.Main.One; FmState.Main.Save(); }; Row(fc, "배치", lay);
             // 다른 프로그램이 여는 폴더 · Win+E (꺼진 것이 기본, 끄면 앞의 값으로 돌아감)
             { var why = FolderHandler.Why; var fh = new TCheck(Modes.Fill(I18n.T("다른 프로그램이 폴더를 열 때 {C} 로"))) { Checked = FolderHandler.FoldersOn, Enabled = why == null }; var we = new TCheck(Modes.Fill(I18n.T("Win+E 를 누르면 {C} 로"))) { Checked = FolderHandler.WinEOn, Enabled = why == null }; void Sw(TCheck c, Action<bool> set) { bool own = false; c.CheckedChanged += (s, e) => { if (own || DevShot.On) return; try { set(c.Checked); } catch (Exception ex) { own = true; c.Checked = !c.Checked; own = false; Dialogs.Error(this, ex.Message); } }; } Sw(fh, on => FolderHandler.SetFolders(on, Kit.ExePath)); Sw(we, on => FolderHandler.SetWinE(on, Kit.ExePath)); Full(fc, L.Stack(fh, we)); Full(fc, KitForm.Sub(why ?? Modes.Fill(I18n.T("내 계정에만 적용됩니다. 탐색기 안에서 폴더를 두 번 눌러도 {C} 로 열립니다. 끄거나 앱을 지우면 앞의 설정으로 돌아가고, 탐색기 자체는 바꾸지 않습니다.")))); }
             Full(fc, L.Stack(FC("폴더마다 보기 · 정렬 · 묶기를 기억", "fm.perfolder", true), FC("지울 때 묻기 (휴지통)", "fm.askdel", true), FC("끌어 놓을 때 묻기", "fm.dropask", true), FC("압축 파일을 폴더처럼 열기", "fm.arcenter", true), FC("폴더를 먼저", "fm.dirsfirst", true), FC("폴더 크기를 자동으로 재기 (큰 폴더에서는 디스크를 계속 읽음)", "fm.autosize", false), FC("고치기에서 저장할 때 .bak 남기기", "fm.bak", false)));

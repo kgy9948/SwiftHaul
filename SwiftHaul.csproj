@@ -16,7 +16,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>1.10.2</Version>
+    <Version>1.11.0</Version>
     <Product>SwiftHaul</Product>
     <Company>NAMU.LABS</Company>
     <AssemblyTitle>SwiftHaul</AssemblyTitle>
@@ -52,6 +52,7 @@
     <EmbeddedResource Include="branding\search.ico" LogicalName="mode.search.ico" />
     <EmbeddedResource Include="branding\mv.ico" LogicalName="mode.mv.ico" />
     <EmbeddedResource Include="branding\command.ico" LogicalName="mode.command.ico" />
+    <EmbeddedResource Include="branding\explore.ico" LogicalName="mode.explore.ico" />
     <None Include="shellext\MapNowShell.dll" Condition="Exists('shellext\MapNowShell.dll')" CopyToOutputDirectory="PreserveNewest" Link="MapNowShell.dll" />
   </ItemGroup>
   <!-- 색인 서비스 (service\)를 먼저 만들어 앱 안에 넣음. 꺼내서 쓰는 것은 ServiceSetup.cs -->
