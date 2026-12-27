@@ -11,6 +11,15 @@
 - **다른 프로그램이 여는 폴더와 Win+E 를 SwiftExplorer 로** 받을 수 있습니다 (설정 → 다른 프로그램이 여는 폴더, 꺼진 것이 기본, 내 계정에만). 끄거나 앱을 지우면 앞의 설정으로 돌아갑니다. 이미 SwiftCommand 로 켜 둔 것은 그대로입니다
 - **SwiftExplorer 를 여는 단축키**를 따로 정할 수 있습니다 (정하기 전에는 없음)
 
+**리눅스: SwiftExplorer 첫 단계**
+- 네 번째 모드 **SwiftExplorer** 가 리눅스에도 생겼습니다. 보통 파일 관리자와 같은 모습에 탭 · 나누기 · 새 창이 있고, 복사 · 되돌리기 · 휴지통은 SwiftCommand 와 같은 것을 씁니다. `swifthaul explore 폴더`
+- **탭**: 새로 · 닫기 · 복제 · 고정 · 이름 · 색 · 끌어 옮기기 · 닫은 탭 다시, 여러 개 골라 함께, 묶음 저장. 다음에 켜면 열어 둔 탭과 창이 돌아옵니다. **떼기**: 탭을 창 밖으로 끌면 새 창, 다시 끌어다 놓으면 탭, 목록 가장자리에 놓으면 나란히. 끌기 어려운 곳에서는 탭의 오른쪽 클릭 메뉴로
+- **보기 여덟 가지** (Ctrl+Shift+1 ~ 8), 폴더마다 기억. 그림은 작은 그림으로 보이고, 다른 파일 관리자가 만들어 둔 것이 있으면 그것을 씁니다
+- 길과 주소, 이 폴더에서 거르기, 왼쪽에 내 폴더 · 즐겨찾기 · 디스크 · 휴지통과 하위 폴더, 제자리에서 이름 바꾸기, 이름을 적으며 새 폴더 만들기
+- **대답이 없는 네트워크 폴더가 창을 멈추지 않습니다** (SwiftCommand 도). 다른 프로그램이 여는 폴더를 SwiftExplorer 로 받을 수 있습니다 (설정, 꺼진 것이 기본, 끄면 앞의 것으로)
+- 두 목록이 같은 폴더를 보다가 한쪽이 다른 폴더로 가면, 남은 쪽이 바뀐 것을 알아채지 못하던 것을 고쳤습니다 (SwiftCommand)
+- 아직 없는 것: 두 화면 비교, 미리보기 칸, 다른 앱으로 열기 목록, 압축 만들기 · 풀기, 폴더 크기, 태그
+
 ---
 - **The list view** fills downwards and continues to the side, as in Explorer. It now differs from small icons
 - **Rename with a slow second click** on the name of a selected file. **New folder** (Ctrl+Shift+N) appears at once, without a dialog, with its name open for typing
@@ -21,6 +30,15 @@
 - **Compare the two views**: turn on Compare in a split tab to colour what is on one side only, newer, older or different. It compares again when you change folder or a file changes. The differences can be selected and copied straight away
 - **Folders opened by other programs, and Win+E, can go to SwiftExplorer** (Settings, Folders opened by other programs; off by default, your account only). Turning it off or removing the app restores the earlier settings. If you already use this with SwiftCommand, it stays that way
 - **A shortcut of its own for opening SwiftExplorer** (none until you choose one)
+
+**Linux: SwiftExplorer, first stage**
+- The fourth mode, **SwiftExplorer**, is now on Linux too. It looks like an ordinary file manager, with tabs, split view and windows; copying, undo and trash are those of SwiftCommand. `swifthaul explore <folder>`
+- **Tabs**: new, close, duplicate, pin, name, colour, move by dragging, reopen, choose several, save as a set. Tabs and windows come back at the next start. **Pull out**: drag a tab out of the window for a window of its own, drag it back, or drop it at the edge of a list to see both side by side. Where dragging is difficult, use the tab's right-click menu
+- **Eight views** (Ctrl+Shift+1 to 8), remembered per folder. Pictures show as thumbnails; those made by other file managers are used when present
+- Path and address, filter in this folder, your folders, bookmarks, disks, trash and subfolders on the left, rename in place, new folder with its name open for typing
+- **A network folder that doesn't answer no longer holds up the window** (in SwiftCommand too). Folders opened by other programs can go to SwiftExplorer (in the settings, off by default, turning it off restores the earlier choice)
+- When two lists showed the same folder and one moved on, the other no longer noticed changes. Fixed (SwiftCommand)
+- Not there yet: comparing the two views, preview pane, open with, making and unpacking archives, folder sizes, tags
 
 ## 1.11.0 (2026-12-27) — SwiftExplorer: 탐색기처럼, 탭과 나누기까지 · SwiftExplorer: like Explorer, with tabs and split view
 - **네 번째 모드 SwiftExplorer**: 보통 탐색기와 같은 모습입니다. 뒤로 · 앞으로 · 위로, 주소(눌러서 직접 입력), 폴더 안에서 찾기, 새로 만들기 · 잘라내기 · 복사 · 이름 바꾸기, 정렬 · 보기, 왼쪽 폴더 나무, 오른쪽 미리보기, 아래 상태 줄. 안쪽은 SwiftCommand 의 것이라 되돌리기 · 압축 파일 · 서버 · 휴대폰 · 여러 개 이름 바꾸기 · 체크섬도 그대로 됩니다

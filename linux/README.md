@@ -11,6 +11,9 @@
 | `Search.cs` `Lines.cs` | SwiftSearch · 찾기 막대 (모양 A · B) |
 | `Command.cs` | SwiftCommand (두 창) |
 | `MainWindow.cs` | SwiftMV · 설정 · 물음 창들 |
+| `Ex/Tabs.cs` · `Ex/Folder.cs` | SwiftExplorer 의 탭 · 창 · 저장(`ex.json` · `ex-sets.json` · `ex-views.txt`), 폴더 읽기와 멀리 있는 자리 묻기. 그리기 없음, 시험은 `tests/linux/ExTests.cs` |
+| `Ex/Explorer.cs` · `ExPane` · `FileView` · `TabStrip` · `Thumbs` | SwiftExplorer 의 화면: 창 하나 · 폴더 하나 · 직접 그리는 목록 · 탭 줄 · 작은 그림 |
+| `FileOps.cs` | 파일에 하는 일의 명령 (SwiftCommand 와 SwiftExplorer 가 함께) |
 | `Hotkey.cs` | 단축키: X11 은 직접, Wayland 는 포털 `GlobalShortcuts`. 포털이 없으면 데스크톱에 넣을 작은 명령 `~/.local/share/SwiftHaul/bar` (D-Bus `labs.namu.SwiftHaul` `/bar` `Bar(s)`; 앱이 꺼져 있을 때만 `--bar` 로 켬). 막대는 `QuickBar.Prepare` 가 미리 만들어 둠 |
 | `Commands.cs` | 명령줄 |
 | `Shim.cs` | 함께 쓰는 소스가 부르는 Windows 이름의 리눅스판 |

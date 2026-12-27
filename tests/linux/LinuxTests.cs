@@ -12,7 +12,7 @@ using NowKit;
 
 namespace MapNow
 {
-    static class LinuxTests
+    static partial class LinuxTests
     {
         static int _ok, _bad; static string R; static readonly bool Root = Sys.Root;
         static void Eq<T>(string n, T a, T b) { if (EqualityComparer<T>.Default.Equals(a, b)) _ok++; else { _bad++; Console.WriteLine("  틀림 " + n + "\n    나온 것: " + a + "\n    바란 것: " + b); } }

@@ -38,15 +38,19 @@ namespace NowKit.UI
         /// <summary>(검수용) --shot 이 찍을 대화 상자: (이름, 여는 동작)</summary>
         public virtual IEnumerable<(string name, Action open)> DevDialogs(string page) { if (page == "settings") { yield return ("bugreport", () => _ = Support.BugReport(this)); if (Kit.Meta.SelfUpdate) yield return ("update", () => UpdateUi.Demo(this)); } }
 
+        /// <summary>메뉴 · 부팅 · 업데이트 없이 내용만 있는 둘째 창 (내용은 Body 에)</summary>
+        protected virtual bool Plain => false;
+        /// <summary>이 페이지에서는 왼쪽 메뉴를 숨김 (화면을 다 쓰는 페이지)</summary>
+        protected virtual bool Bare(string page) => false;
         public KitWindow(double w = 1040, double h = 700)
         {
             Title = Kit.Meta.Title; Icon = NowApp.Icon; Width = w; Height = h; MinWidth = 360; MinHeight = 320; Background = T.Window; FontFamily = NowApp.Font; Foreground = T.Text; WindowStartupLocation = WindowStartupLocation.CenterScreen;
             _bannerText = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = T.Text }; _bannerBtns = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, 0, 0, 0) }; DockPanel.SetDock(_bannerBtns, Dock.Right); _banner = new Border { Background = T.AccentSoft, Padding = new Thickness(20, 8, 14, 8), IsVisible = false, Child = new DockPanel { Children = { _bannerBtns, _bannerText } } };
-            MakeShell(); Content = new Panel { Children = { Body, Overlay, Top_ } };
-            SizeChanged += (s, e) => _shell.Resize(e.NewSize.Width); Updater.StateChanged += () => Dispatcher.UIThread.Post(OnUpdateState); Kit.RebuildRequested += () => Dispatcher.UIThread.Post(Rebuild); Activated += (s, e) => SystemTheme.Recheck();
+            if (!Plain) MakeShell(); Content = new Panel { Children = { Body, Overlay, Top_ } };
+            SizeChanged += (s, e) => _shell?.Resize(e.NewSize.Width); Updater.StateChanged += () => Dispatcher.UIThread.Post(OnUpdateState); Kit.RebuildRequested += () => Dispatcher.UIThread.Post(Rebuild); Activated += (s, e) => SystemTheme.Recheck();
             KeyDown += (s, e) => { if (!Body.IsEnabled) return; if (e.KeyModifiers == KeyModifiers.Control && e.Key >= Key.D1 && e.Key <= Key.D9) { var l = Pages.Where(p => !p.Sep).ToList(); int i = e.Key - Key.D1; if (i < l.Count) { ShowPage(l[i].Key); e.Handled = true; } } else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Q) { e.Handled = true; Quit(); } };
-            Opened += (s, e) => { Fit(); if (Page == null) ShowPage(Pages.FirstOrDefault(p => !p.Sep)?.Key); OnUpdateState(); if (!_booted) { _booted = true; NowBoot.Play(this, () => Dispatcher.UIThread.Post(async () => { await Start(); })); } };
-            Closing += (s, e) => { if (_quitting || Shot.On) return; if (Working > 0 && e.CloseReason is WindowCloseReason.WindowClosing) { e.Cancel = true; Toast("하던 일이 끝나거나 취소한 뒤에 닫을 수 있습니다."); return; } if (HideOnClose && e.CloseReason is WindowCloseReason.WindowClosing) { e.Cancel = true; Hide(); return; } if (!_left && e.CloseReason is WindowCloseReason.WindowClosing && MustAsk) { e.Cancel = true; Leave(Close); return; } InstallOnExit(); };
+            Opened += (s, e) => { Fit(); if (Plain) return; if (Page == null) ShowPage(Pages.FirstOrDefault(p => !p.Sep)?.Key); OnUpdateState(); if (!_booted) { _booted = true; NowBoot.Play(this, () => Dispatcher.UIThread.Post(async () => { await Start(); })); } };
+            Closing += (s, e) => { if (_quitting || Shot.On || Plain) return; if (Working > 0 && e.CloseReason is WindowCloseReason.WindowClosing) { e.Cancel = true; Toast("하던 일이 끝나거나 취소한 뒤에 닫을 수 있습니다."); return; } if (HideOnClose && e.CloseReason is WindowCloseReason.WindowClosing) { e.Cancel = true; Hide(); return; } if (!_left && e.CloseReason is WindowCloseReason.WindowClosing && MustAsk) { e.Cancel = true; Leave(Close); return; } InstallOnExit(); };
         }
         bool _booted, _quitting;
         /// <summary>닫기 전에 물어볼 것이 있나 (저장하지 않은 것 등) · 묻고 닫아도 되는지. 로그아웃 · 전원 끄기 때는 묻지 않으므로, 잃으면 안 되는 것은 미리 디스크에</summary>
@@ -82,7 +86,7 @@ namespace NowKit.UI
         bool _paging; string _next;   // 페이지를 만드는 동안 또 불리면 다 만든 뒤에: 페이지는 언제나 하나
         void Show(NavPage p, string key)
         {
-            if (_sc != null && Page != null) _scroll[Page] = _sc.Offset.Y; bool same = Page == key; if (!same) OnLeavePage(Page); Page = key; Nav(); _sc = null;
+            if (_sc != null && Page != null) _scroll[Page] = _sc.Offset.Y; bool same = Page == key; if (!same) OnLeavePage(Page); Page = key; _shell.Bare(Bare(key)); Nav(); _sc = null;
             _actions.Clear(); _status = null; _slot = null;
             if (p.Fill != null) { _content.Content = p.Fill(); _shell.Place(_status, _actions, _slot); if (!same) _shell.Settle(_content); return; }
             var s = new StackPanel { Spacing = T.Gap, Margin = _shell.Pad, MaxWidth = _shell.Max, HorizontalAlignment = HorizontalAlignment.Stretch }; p.Cards(s); var sc = _sc = new ScrollViewer { Content = s, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }; _content.Content = sc; _shell.Place(_status, _actions, _slot); if (!same) _shell.Settle(s);
@@ -93,7 +97,7 @@ namespace NowKit.UI
         bool _soon;
         /// <summary>사건이 몰려 올 때: 잇달아 불러도 0.5초에 한 번만 다시 그림</summary>
         public async void RefreshSoon() { if (_soon) return; _soon = true; string p = Page; await Task.Delay(500); _soon = false; if (IsVisible && Page == p) RefreshPage(); }
-        void Rebuild() { I18n.Init(Kit.Get("lang", "auto")); T.Apply(); FontFamily = NowApp.Font; OnRebuild(); if (_notebook != T.Notebook) MakeShell(); else Nav(); RefreshPage(); OnUpdateState(); }
+        void Rebuild() { I18n.Init(Kit.Get("lang", "auto")); T.Apply(); FontFamily = NowApp.Font; OnRebuild(); if (Plain) return; if (_notebook != T.Notebook) MakeShell(); else Nav(); RefreshPage(); OnUpdateState(); }
         /// <summary>언어 · 테마가 바뀜 (페이지는 저절로 다시 만듦). 창에 오래 두는 컨트롤이 있으면 여기서 글자를 바꿈</summary>
         protected virtual void OnRebuild() { }
 
@@ -114,7 +118,7 @@ namespace NowKit.UI
         public async void Toast(string text) { var b = new Border { Background = T.Text, CornerRadius = new CornerRadius(9), Padding = new Thickness(16, 9), Margin = new Thickness(20, 0, 20, 26), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Child = new TextBlock { Text = I18n.T(text), Foreground = T.Window, TextWrapping = TextWrapping.Wrap } }; Top_.Children.Add(b); await Task.Delay(2600); Top_.Children.Remove(b); }
         bool _upd;
         void OnUpdateState()
-        {
+        { if (Plain) return;
             var p = Updater.Pending; if (p == null) { if (_upd) { _upd = false; Banner(null); } return; } _upd = true;
             Banner(I18n.F("{0} {1} 버전이 준비됐습니다.", Kit.Meta.Title, p.VerText) + (Updater.AutoInstall ? " " + I18n.T("앱을 끝낼 때 자동으로 설치됩니다.") : ""), ("업데이트", () => UpdateUi.Open(this), true));
         }

@@ -18,8 +18,8 @@ using NowKit.UI;
 
 namespace MapNow
 {
-    /// <summary>세 모드의 이름은 여기 한 곳에만</summary>
-    static class Modes { public const string Search = "SwiftSearch", MV = "SwiftMV", Command = "SwiftCommand"; public static string Start { get => Kit.Get("mode.start", "command"); set => Kit.Set("mode.start", value); } public static bool LineUp { get => Kit.Get("find.look", "A") == "B"; set => Kit.Set("find.look", value ? "B" : "A"); } }
+    /// <summary>네 모드의 이름은 여기 한 곳에만</summary>
+    static class Modes { public const string Search = "SwiftSearch", MV = "SwiftMV", Command = "SwiftCommand", Explorer = "SwiftExplorer"; public static string Start { get => Kit.Get("mode.start", "command"); set => Kit.Set("mode.start", value); } public static bool LineUp { get => Kit.Get("find.look", "A") == "B"; set => Kit.Set("find.look", value ? "B" : "A"); } }
 
     static class Board
     {
@@ -33,7 +33,7 @@ namespace MapNow
         public static async Task<(List<string> files, bool cut)> Get(Visual v)
         {
             var c = TopLevel.GetTopLevel(v)?.Clipboard; if (c == null) return (new(), false); bool cut = false; string t = null; if (await c.TryGetValueAsync(Gnome) is { Length: > 0 } g) { t = Encoding.UTF8.GetString(g); cut = t.StartsWith("cut"); t = t.Substring(t.IndexOf('\n') + 1); } else if (await c.TryGetValueAsync(Uris) is { Length: > 0 } b) { t = Encoding.UTF8.GetString(b); cut = await c.TryGetValueAsync(Kde) is { Length: > 0 } k && k[0] == '1'; }
-            return (t == null ? new() : Paths(t), cut);
+            return (t == null ? new() : await Folder.Behind(() => Paths(t)), cut);
         }
         public static List<string> Paths(string t) => t.Split('\n').Select(x => x.Trim('\r', '\0', ' ')).Where(x => x.StartsWith("file://")).Select(x => { try { return new Uri(x).LocalPath; } catch (UriFormatException) { return null; } }).Where(x => x != null && Nix.Stat(x) != null).ToList();
         public static async Task Clear(Visual v) { if (TopLevel.GetTopLevel(v)?.Clipboard is { } c) await c.ClearAsync(); }
@@ -69,12 +69,12 @@ namespace MapNow
         {
             return Dispatcher.UIThread.InvokeAsync(async () =>
             {
-                NowApp.ShowMain(); bool all = false; TCheck c = null; string D(long n, DateTime t) => Kit.Size(n) + " · " + t.ToString("yyyy-MM-dd HH:mm:ss"); bool newer = i.SrcTime > i.DstTime.AddSeconds(2), older = i.DstTime > i.SrcTime.AddSeconds(2);
-                int r = await Dialogs.Custom(w, "같은 이름이 있습니다", KitWindow.Tilde(i.Dst), new[] { "덮어쓰기", "건너뛰기", "둘 다 남기기", "작업 멈추기" }, b => { b.EscCloses = false; b.Body.Children.Add(L.Text(I18n.T("원본") + ": " + D(i.Item.Size, i.SrcTime) + (newer ? "  ·  " + I18n.T("더 새것") : ""))); b.Body.Children.Add(L.Text(I18n.T("대상") + ": " + D(i.DstSize, i.DstTime) + (older ? "  ·  " + I18n.T("더 새것") : ""))); b.Body.Children.Add(c = new TCheck("남은 것에도 모두 이렇게")); c.CheckedChanged += (s, e) => all = c.Checked; });
+                MainWindow.I.Come(); bool all = false; TCheck c = null; string D(long n, DateTime t) => Kit.Size(n) + " · " + t.ToString("yyyy-MM-dd HH:mm:ss"); bool newer = i.SrcTime > i.DstTime.AddSeconds(2), older = i.DstTime > i.SrcTime.AddSeconds(2);
+                int r = await Dialogs.Custom(MainWindow.I.Front, "같은 이름이 있습니다", KitWindow.Tilde(i.Dst), new[] { "덮어쓰기", "건너뛰기", "둘 다 남기기", "작업 멈추기" }, b => { b.EscCloses = false; b.Body.Children.Add(L.Text(I18n.T("원본") + ": " + D(i.Item.Size, i.SrcTime) + (newer ? "  ·  " + I18n.T("더 새것") : ""))); b.Body.Children.Add(L.Text(I18n.T("대상") + ": " + D(i.DstSize, i.DstTime) + (older ? "  ·  " + I18n.T("더 새것") : ""))); b.Body.Children.Add(c = new TCheck("남은 것에도 모두 이렇게")); c.CheckedChanged += (s, e) => all = c.Checked; });
                 return (r switch { 0 => ConflictChoice.Overwrite, 1 => ConflictChoice.Skip, 2 => ConflictChoice.Rename, _ => ConflictChoice.Cancel }, all);
             }).GetAwaiter().GetResult();
         };
-        public static Func<Job, string, bool> Sure(Window w) => (j, m) => Dispatcher.UIThread.InvokeAsync(async () => { NowApp.ShowMain(); return await Dialogs.Confirm(w, m, "계속", "멈추기"); }).GetAwaiter().GetResult();
+        public static Func<Job, string, bool> Sure(Window w) => (j, m) => Dispatcher.UIThread.InvokeAsync(async () => { MainWindow.I.Come(); return await Dialogs.Confirm(MainWindow.I.Front, m, "계속", "멈추기"); }).GetAwaiter().GetResult();
         public static string Why(Exception ex) => I18n.T(Nix.Say(ex));
         /// <summary>끝난 작업에서 못 한 것 보기</summary>
         public static Task Failed(Window w, Job j) => Dialogs.Custom(w, "하지 못한 것", I18n.F("{0}개는 하지 못했습니다. 그 파일들은 제자리에 그대로 있습니다.", j.Failed.Count), new[] { "확인" }, b => { b.Body.Children.Add(new ScrollViewer { MaxHeight = 320, Content = L.Mono(string.Join("\n", j.Failed.Take(300).Select(f => f.Src + "\n    " + f.Error)) + (j.Failed.Count > 300 ? "\n…" : "")) }); }, 640);

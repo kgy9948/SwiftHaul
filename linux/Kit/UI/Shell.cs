@@ -26,7 +26,7 @@ namespace NowKit.UI
         protected readonly KitWindow W; protected Shell(KitWindow w) { W = w; }
         public static Shell For(KitWindow w) => T.Notebook ? new NotebookShell(w) : new CardShell(w);
         /// <summary>메뉴 + 알림 띠 + 내용을 배치한 전체</summary>
-        public abstract Control Build(Control banner, Control content); public abstract void Nav(); public virtual void Resize(double width) { }
+        public abstract Control Build(Control banner, Control content); public abstract void Nav(); public virtual void Resize(double width) { } public virtual void Bare(bool on) { }
         /// <summary>카드 페이지의 안쪽 여백 · 가장 넓은 폭</summary>
         public abstract Thickness Pad { get; } public virtual double Max => 1080;
         /// <summary>채움 페이지: 아래 여백 · 머리글의 가장 넓은 폭 (0 = 제한 없음)</summary>
@@ -59,6 +59,7 @@ namespace NowKit.UI
             _side = new Border { Background = T.Sidebar, BorderBrush = T.Border, BorderThickness = new Thickness(0, 0, 1, 0), Width = 212, Child = new DockPanel { Children = { _head, _ver, new ScrollViewer { Content = _nav, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } } }; DockPanel.SetDock(_side, Dock.Left); DockPanel.SetDock(banner, Dock.Top);
             return new DockPanel { Children = { _side, new DockPanel { Children = { banner, content } } } };
         }
+        public override void Bare(bool on) => _side.IsVisible = !on;
         public override void Resize(double width) { bool on = width < 720; if (_rail == on) return; _rail = on; _side.Width = on ? 58 : 212; _title.IsVisible = _ver.IsVisible = !on; _head.Margin = on ? new Thickness(14, 14, 4, 8) : new Thickness(16, 16, 8, 10); Nav(); W.RefreshPage(); }
         public override void Nav()
         {
