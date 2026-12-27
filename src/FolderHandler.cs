@@ -1,4 +1,4 @@
-// 다른 프로그램이 여는 폴더와 Win+E 를 SwiftCommand 로 (꺼진 것이 기본). 내 계정(HKCU)에만 적고, 앞의 값을 그대로 적어 두었다가 끌 때 되돌림. 탐색기 자체는 건드리지 않음
+// 다른 프로그램이 여는 폴더와 Win+E 를 SwiftExplorer 나 SwiftCommand 로 (꺼진 것이 기본). 내 계정(HKCU)에만 적고, 앞의 값을 그대로 적어 두었다가 끌 때 되돌림. 탐색기 자체는 건드리지 않음
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,7 +21,11 @@ namespace MapNow
         const string C = @"Software\Classes\", Mine = @"Software\NAMU.LABS\SwiftHaul\FolderHandler", Verb = "swifthaul", WinE = C + @"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow"; static readonly string[] Classes = { "Directory", "Drive" }; const string None = "\u0001없음";
         /// <summary>시험용 · 진짜는 처음 쓸 때. 시험 사본에서는 진짜 레지스트리를 절대 열지 않음</summary>
         public static IReg Store; static IReg R => Store ?? (App.Test.Length > 0 ? throw new InvalidOperationException("test") : Store = new RealReg());
-        static string Cmd(string exe, string rest) => "\"" + exe + "\" " + rest;
+        /// <summary>여는 곳: 이미 켜 두었으면 적힌 명령대로 (앞 버전에서 켠 것은 SwiftCommand), 아니면 고른 것 (기본 SwiftExplorer)</summary>
+        public static Mode Target { get { try { var c = R.Get(C + @"Directory\shell\" + Verb + @"\command", "") ?? R.Get(WinE + @"\command", ""); if (c != null && c.IndexOf("SwiftHaul", StringComparison.OrdinalIgnoreCase) >= 0) return c.Contains(Modes.Explorer.Arg) ? Modes.Explorer : Modes.Command; } catch (InvalidOperationException) { } return Kit.Get("fm.openwith", "") == "command" ? Modes.Command : Modes.Explorer; } }
+        /// <summary>여는 곳을 바꿈. 켜 둔 것만 고쳐 적음 (앞의 값을 적어 둔 것은 그대로)</summary>
+        public static void SetTarget(Mode m, string exe) { Kit.Set("fm.openwith", m == Modes.Command ? "command" : "explore"); if (FoldersOn) SetFolders(true, exe, m); if (WinEOn) SetWinE(true, exe, m); }
+        static string Open(string exe, Mode m) => Cmd(exe, (m == Modes.Explorer ? Modes.Explorer.Arg : "open") + " \"%1\""); static string Cmd(string exe, string rest) => "\"" + exe + "\" " + rest;
 
         public static bool FoldersOn { get { try { return Classes.All(c => R.Get(C + c + @"\shell", "") == Verb); } catch (InvalidOperationException) { return false; } } } public static bool WinEOn { get { try { return (R.Get(WinE + @"\command", "") ?? "").IndexOf("SwiftHaul", StringComparison.OrdinalIgnoreCase) >= 0; } catch (InvalidOperationException) { return false; } } }
         /// <summary>켤 수 없는 까닭 (null = 됨). 포터블은 폴더째 지우면 폴더가 열리지 않게 되므로 설치한 것만</summary>
@@ -32,24 +36,26 @@ namespace MapNow
         /// <summary>아직 우리가 적은 값일 때만 앞의 값으로. 그 사이 다른 프로그램이 바꿨으면 그대로 둠</summary>
         static void Back(string key, string name, Func<string, bool> ours) { string at = key + "|" + name, was = R.Get(Mine, at), now = R.Get(key, name); if (now != null && ours(now)) { if (was == null || was == None) R.Del(key, name); else R.Set(key, name, was); } if (was != null) R.Del(Mine, at); }
 
-        public static void SetFolders(bool on, string exe)
+        public static void SetFolders(bool on, string exe, Mode to = null)
         {
+            to = to ?? Target;
             foreach (var c in Classes)
             {
-                string sh = C + c + @"\shell", v = sh + "\\" + Verb; if (on) { R.Set(v, "", Modes.Fill(I18n.T("{C} 로 열기"))); R.Set(v, "Icon", "\"" + exe + "\",0"); R.Set(v + @"\command", "", Cmd(exe, "open \"%1\"")); Save(sh, ""); R.Set(sh, "", Verb); /* 기본 동작은 맨 마지막에: 도중에 멈춰도 폴더가 열림 */ }
+                string sh = C + c + @"\shell", v = sh + "\\" + Verb; if (on) { R.Set(v, "", I18n.F("{0} 로 열기", to.Name)); R.Set(v, "Icon", "\"" + exe + "\",0"); R.Set(v + @"\command", "", Open(exe, to)); Save(sh, ""); R.Set(sh, "", Verb); /* 기본 동작은 맨 마지막에: 도중에 멈춰도 폴더가 열림 */ }
                 else { Back(sh, "", x => x == Verb); foreach (var (k, n) in new[] { (v + @"\command", ""), (v, ""), (v, "Icon") }) R.Del(k, n); foreach (var k in new[] { v + @"\command", v, sh, C + c }) R.Prune(k); }
             }
             Clean();
         }
-        public static void SetWinE(bool on, string exe)
+        public static void SetWinE(bool on, string exe, Mode to = null)
         {
-            string k = WinE + @"\command"; if (on) { Save(k, "DelegateExecute"); Save(k, ""); R.Set(k, "", Cmd(exe, "--command")); R.Set(k, "DelegateExecute", ""); }
+            to = to ?? Target;
+            string k = WinE + @"\command"; if (on) { Save(k, "DelegateExecute"); Save(k, ""); R.Set(k, "", Cmd(exe, to.Arg)); R.Set(k, "DelegateExecute", ""); }
             else { bool mine = (R.Get(k, "") ?? "").IndexOf("SwiftHaul", StringComparison.OrdinalIgnoreCase) >= 0; Back(k, "DelegateExecute", x => mine && x == ""); Back(k, "", x => x.IndexOf("SwiftHaul", StringComparison.OrdinalIgnoreCase) >= 0); foreach (var q in new[] { k, WinE, C + @"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell", C + @"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}", C + "CLSID" }) R.Prune(q); }
             Clean();
         }
         static void Clean() { R.Prune(Mine); R.Prune(@"Software\NAMU.LABS\SwiftHaul"); R.Prune(@"Software\NAMU.LABS"); }
         /// <summary>켤 때마다: 앱을 옮겼으면 새 자리로 고쳐 적음 (켜 둔 것만)</summary>
-        public static void Sync(string exe) { if (Why != null) return; if (FoldersOn && R.Get(C + @"Directory\shell\" + Verb + @"\command", "") != Cmd(exe, "open \"%1\"")) SetFolders(true, exe); if (WinEOn && R.Get(WinE + @"\command", "") != Cmd(exe, "--command")) SetWinE(true, exe); }
+        public static void Sync(string exe) { if (Why != null) return; var to = Target; if (FoldersOn && R.Get(C + @"Directory\shell\" + Verb + @"\command", "") != Open(exe, to)) SetFolders(true, exe, to); if (WinEOn && R.Get(WinE + @"\command", "") != Cmd(exe, to.Arg)) SetWinE(true, exe, to); }
         /// <summary>앱을 지울 때 모두 되돌림</summary>
         public static void Remove() { try { SetFolders(false, ""); SetWinE(false, ""); } catch (InvalidOperationException) { } }
     }

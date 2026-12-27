@@ -156,7 +156,7 @@ namespace MapNow
                 case "tab.lock": W.Pin(Now, !Now.Pin); Strip.Moved(); ExStore.Soon(); return true; case "tab.save": SaveSet(Picked.Count > 1 ? Picked : W.Tabs); return true; case "tab.load": Strip.SetMenu(new Point(0, Strip.Height)); return true; case "tab.other": Tear(new[] { Now }, Offset()); return true;
                 case "pane.dual": if (Now.St.Dual) Join(); else Split(false); return true; case "pane.stack": Split(!Now.St.Stacked); return true; case "pane.one": return true; case "pane.swap": if (Now.St.Dual) { F.Leave(); var s = Now.St; var a = s.Tabs[0][0]; s.Tabs[0][0] = s.Tabs[1][0]; s.Tabs[1][0] = a; Show_(); } return true;
                 case "ex.split": if (Now.St.Dual && !Now.St.Stacked) Join(); else Split(false); return true; case "ex.splitdown": if (Now.St.Dual && Now.St.Stacked) Join(); else Split(true); return true;
-                case "ex.newwin": { var w = new ExWin(); w.Tabs.Add(ExTab.At(Now.Loc)); w.Bounds = new Rectangle(Offset(), Host.WindowState == FormWindowState.Normal ? Host.Size : Host.RestoreBounds.Size); ExStore.Torn.Add(w); var f = new ExWindow(w); f.Show(); f.Activate(); ExStore.Soon(); return true; }
+                case "ex.newwin": MapNow.Host.Cur?.NewWindow(Now.Loc); return true;
                 case "ex.full": Host.WindowState = Host.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; return true;
             }
             return false;

@@ -35,14 +35,14 @@ namespace MapNow
             {
                 foreach (var prior in new[] { false, true })
                 {
-                    var r = new MemReg(); FolderHandler.Store = r; if (prior) { r.Set(C + @"Directory\shell", "", "other"); r.Set(C + @"Directory\shell\other\command", "", "x.exe"); r.Set(C + @"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command", "", "y.exe"); } else r.Set(@"Software\Classes", "a", "b"); string was = r.ToString(), w = prior ? "앞의 값이 있을 때" : "아무것도 없을 때";
+                    Kit.Set("fm.openwith", "command"); var r = new MemReg(); FolderHandler.Store = r; if (prior) { r.Set(C + @"Directory\shell", "", "other"); r.Set(C + @"Directory\shell\other\command", "", "x.exe"); r.Set(C + @"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command", "", "y.exe"); } else r.Set(@"Software\Classes", "a", "b"); string was = r.ToString(), w = prior ? "앞의 값이 있을 때" : "아무것도 없을 때";
                     Eq(w + ": 꺼짐이 기본", FolderHandler.FoldersOn + "" + FolderHandler.WinEOn, "FalseFalse"); FolderHandler.SetFolders(true, exe); FolderHandler.SetWinE(true, exe); FolderHandler.SetFolders(true, exe); Eq(w + ": 켜짐", FolderHandler.FoldersOn + "" + FolderHandler.WinEOn, "TrueTrue"); Eq(w + ": 명령", r.Get(C + @"Drive\shell\swifthaul\command", ""), "\"" + exe + "\" open \"%1\""); FolderHandler.Sync(@"D:\새 자리\SwiftHaul.exe"); Eq(w + ": 옮긴 앱", r.Get(C + @"Directory\shell\swifthaul\command", ""), "\"D:\\새 자리\\SwiftHaul.exe\" open \"%1\""); FolderHandler.Remove(); Eq(w + ": 끄면 처음과 같음", r.ToString(), was);
                     // 켜다가 어디서 멈춰도 끄면 처음과 같고, 명령 없이 기본만 바뀐 때는 없음
                     for (int n = 0; n < 40; n++) { r.Fail = n; bool cut = false; try { FolderHandler.SetFolders(true, exe); FolderHandler.SetWinE(true, exe); } catch (IOException) { cut = true; } r.Fail = -1; foreach (var c in new[] { "Directory", "Drive" }) if (r.Get(C + c + @"\shell", "") == "swifthaul" && r.Get(C + c + @"\shell\swifthaul\command", "") == null) Eq("기본만 바뀜 " + n, 1, 0); FolderHandler.Remove(); if (r.ToString() != was) { Eq(w + ": 멈춘 뒤 " + n, r.ToString(), was); break; } if (!cut) break; } _ok++;
                     FolderHandler.SetFolders(true, exe); r.Set(C + @"Directory\shell", "", "third"); FolderHandler.Remove(); Eq(w + ": 그 사이 남이 바꾼 것은 그대로", r.Get(C + @"Directory\shell", ""), "third");
                 }
             }
-            finally { FolderHandler.Store = null; }
+            finally { FolderHandler.Store = null; Kit.Set("fm.openwith", null); }
         }
         static void T_NineTags()
         {

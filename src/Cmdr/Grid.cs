@@ -87,7 +87,7 @@ namespace MapNow
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             var t = T.Cur; BackColor = t.Surface; ForeColor = t.Text; Font = t.Font; AllowDrop = true; TabStop = true;
-            Controls.Add(_sb);
+            Controls.Add(_sb); Controls.Add(_hb); _hb.ValueChanged += (s, e) => { if (Down && _top != _hb.Value) { _top = _hb.Value; EndRename(true); Invalidate(); } }; _hb.HandleCreated += (s, e) => { if (T.Cur.Dark) SetWindowTheme(_hb.Handle, "DarkMode_Explorer", null); };
             _sb.ValueChanged += (s, e) => { if (_top != _sb.Value) { _top = _sb.Value; EndRename(true); Invalidate(); } };
             _sb.HandleCreated += (s, e) => { if (T.Cur.Dark) SetWindowTheme(_sb.Handle, "DarkMode_Explorer", null); };
             Icons.Ready += OnIcons;
@@ -100,7 +100,7 @@ namespace MapNow
         /// <summary>탭을 떠날 때 그대로 두었다가 돌아오면 바로 다시 보임</summary>
         public sealed class Stash { public List<VItem> All; public HashSet<VItem> Marks; public int Top, Cur; public string Filter, Sort; } public Stash Keep() => new Stash { Sort = SortBy + Desc + GroupId + DirsFirst, All = _all.Count > 2000 && _filter.Length == 0 && _v.Count == _all.Count ? _v : _all, Marks = new HashSet<VItem>(Marked), Top = _top, Cur = _cur, Filter = _filter };
         public void Back(Stash s) { EndRename(false); _all = s.All; _filter = s.Filter; Marked.Clear(); _ready = s.Sort == SortBy + Desc + GroupId + DirsFirst; _readyFor = _all; Apply(false); _ready = false; foreach (var v in s.Marks) Marked.Add(v); _cur = Math.Max(0, Math.Min(_v.Count - 1, s.Cur)); _top = s.Top; Bars(); Invalidate(); MarksChanged?.Invoke(); }
-        public event Action Scrolled; public int TopRow { get => _top; set { int n = Math.Max(0, Math.Min(Math.Max(0, RowCount - PageRows), value)); if (n == _top) return; _top = n; Bars(); Invalidate(); } } int _told; void Told() { if (_told == _top) return; _told = _top; Scrolled?.Invoke(); }
+        public event Action Scrolled; public int TopRow { get => _top; set { int n = Math.Max(0, Math.Min(TopMax, value)); if (n == _top) return; _top = n; Bars(); Invalidate(); } } int _told; void Told() { if (_told == _top) return; _told = _top; Scrolled?.Invoke(); }
         // ── 내용 ──
         public IReadOnlyList<VItem> Items => _v;
         public IReadOnlyList<VItem> AllItems => _all;
@@ -110,7 +110,7 @@ namespace MapNow
 
         public void SetItems(IEnumerable<VItem> items, string cursorName, bool keepMarks, bool sorted = false)
         {
-            EndRename(false);
+            string typing = keepMarks && _ed != null ? _edItem.Path : null; if (typing == null) EndRename(false);   // 이름을 치는 동안 폴더의 다른 것이 바뀌어도 친 것을 버리지 않음
             var marked = keepMarks ? new HashSet<string>(Marked.Select(m => m.Path), StringComparer.OrdinalIgnoreCase) : null;
             string cur = cursorName ?? (keepMarks ? Raw?.Name : null); int old = _cur;
             var sizes = keepMarks ? _all.Where(x => x.Dir && x.Size >= 0).GroupBy(x => x.Path).ToDictionary(g => g.Key, g => g.First().Size) : null;
@@ -121,7 +121,7 @@ namespace MapNow
             int i = cur != null ? _v.FindIndex(x => string.Equals(x.Name, cur, StringComparison.OrdinalIgnoreCase)) : -1;
             if (i < 0 && keepMarks) i = Math.Min(old, _v.Count - 1);
             if (!keepMarks) _top = 0;
-            if (Ex && cursorName != null && i >= 0 && Marked.Count == 0) Marked.Add(_v[i]); SetCursor(Math.Max(0, i), false);
+            if (Ex && cursorName != null && i >= 0 && Marked.Count == 0) Marked.Add(_v[i]); SetCursor(Math.Max(0, i), false); if (typing != null && _ed != null) { int at = _v.FindIndex(x => string.Equals(x.Path, typing, StringComparison.OrdinalIgnoreCase)); if (at < 0) EndRename(false); else { _edItem = _v[at]; if (_cur != at) SetCursor(at, false); EnsureVisible(); PlaceEd(); } }
             MarksChanged?.Invoke();
         }
 
@@ -133,7 +133,7 @@ namespace MapNow
             if (Extra != null) q = q.Where(v => v.Up || Extra(v));
             _v = Sort(q.ToList());
             if (keep) { _cur = cur != null ? Math.Max(0, _v.IndexOf(cur)) : 0; Marked.RemoveWhere(m => !_v.Contains(m) && _filter.Length > 0 && _v.Count < 5000); }
-            Heads_(); Bars(); EnsureVisible(); Invalidate(); if (keep) MarksChanged?.Invoke();
+            _colW = 0; Heads_(); Bars(); EnsureVisible(); Invalidate(); if (keep) MarksChanged?.Invoke();
         }
         // ── 묶기: 묶음 제목이 한 줄씩 차지함 (자세히 보기에서) ──
         public Grouping Group; public string GroupId { get => Group?.Id ?? ""; set => Group = Grouping.Of(value); } List<(int at, string name, int n)> _heads = new List<(int, string, int)>();
@@ -179,7 +179,7 @@ namespace MapNow
         bool OnCheck(int i, Point p) { if (!Checks || i < 0 || _v[i].Up) return false; var r = CheckAt(i); r.Inflate(T.Dpi(7), View == GridView.Thumbs ? T.Dpi(7) : RowH / 2); return r.Contains(p); }
         void Tick_(Graphics g, Rectangle r, bool? on) { var t = T.Cur; using (var p = Theme.RoundRect(r, T.Dpi(3))) { using (var b = new SolidBrush(on != false ? t.Accent : t.Input)) g.FillPath(b, p); if (on == false) using (var n = new Pen(t.InputBorder)) g.DrawPath(n, p); } if (on != false) using (var f = new Font("Segoe MDL2 Assets", r.Height * 72f / g.DpiY * 0.62f)) TextRenderer.DrawText(g, on == true ? "\uE73E" : "\uE738", f, r, t.AccentText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding); }
         /// <summary>화면을 손가락으로 끈 만큼(점) 굴림. 남은 것은 모아 둠</summary>
-        public void Pan(int px) { _pan += px; int n = _pan / RowH; if (n == 0) return; _pan -= n * RowH; _top = Math.Max(0, Math.Min(Math.Max(0, RowCount - PageRows), _top - n)); Bars(); Invalidate(); } int _pan; readonly TouchPan _tp = new TouchPan(); protected override void WndProc(ref Message m) { if (_tp.Take(ref m, Pan, () => { _pan = 0; _drag = _rdrag = _band = false; })) return; base.WndProc(ref m); }
+        public void Pan(int px) { _pan += px; int n = _pan / RowH; if (n == 0) return; _pan -= n * RowH; _top = Math.Max(0, Math.Min(TopMax, _top - n)); Bars(); Invalidate(); } int _pan; readonly TouchPan _tp = new TouchPan(); protected override void WndProc(ref Message m) { if (_tp.Take(ref m, Pan, () => { _pan = 0; _drag = _rdrag = _band = false; })) return; base.WndProc(ref m); }
         /// <summary>그림 크기 (0 = 모두 함께 쓰는 크기). SwiftExplorer 는 탭 · 폴더마다 따로</summary>
         public int Size_; int Px => Size_ > 0 ? Size_ : Thumb; public event Action Resized; /// <summary>탐색기처럼 고르기: 누르면 그것만 고름, 고르지 않은 것에는 아무 일도 하지 않음</summary>
         public bool Ex; bool Wide => View == GridView.Details || View == GridView.Content;
@@ -189,10 +189,16 @@ namespace MapNow
         int ItemW => View == GridView.Thumbs ? T.Dpi(Math.Max(76, Px)) + T.Dpi(24) : View == GridView.Tiles ? T.Dpi(264) : View == GridView.Small ? T.Dpi(176) : T.Dpi(230);
         int AreaW => Math.Max(1, ClientSize.Width - (_sb.Visible ? _sb.Width : 0));
         int PerRow => Wide ? 1 : Math.Max(1, AreaW / ItemW);
-        int PageRows => Math.Max(1, (ClientSize.Height - HeadH) / RowH);
+        int PageRows => Math.Max(1, (ClientSize.Height - HeadH - (Down && _hb.Visible ? _hb.Height : 0)) / RowH);
+        int TopMax => Down ? Math.Max(0, Cols_ - PageCols) : Math.Max(0, RowCount - PageRows);
         int RowCount => (_v.Count + PerRow - 1) / PerRow + _heads.Count;
+        /// <summary>목록 보기 (SwiftExplorer): 탐색기처럼 위에서 아래로 채우고 옆으로 넘김. _top 은 맨 왼쪽 열</summary>
+        bool Down => Ex && View == GridView.Brief; int _colW; int ColW { get { if (_colW == 0) { int w = 0; foreach (var v in _v.OrderByDescending(x => x.Name.Length).Take(12)) w = Math.Max(w, TextRenderer.MeasureText(v.Name, T.Cur.Font).Width); _colW = Math.Max(T.Dpi(110), Math.Min(T.Dpi(420), w + T.Dpi(44) + CheckW)); } return _colW; } } int Cols_ => (_v.Count + PageRows - 1) / PageRows; int PageCols => Math.Max(1, ClientSize.Width / ColW);
+        readonly HScrollBar _hb = new HScrollBar { Dock = DockStyle.Bottom, Visible = false, TabStop = false };
+        bool DownBars() { if (!Down) { if (_hb.Visible) _hb.Visible = false; return false; } if (_sb.Visible) _sb.Visible = false; int full = Math.Max(1, (ClientSize.Height - HeadH) / RowH); bool need = (_v.Count + full - 1) / full > PageCols; if (_hb.Visible != need) _hb.Visible = need; int max = Math.Max(0, Cols_ - PageCols); _top = Math.Max(0, Math.Min(max, _top)); if (need) { _hb.Maximum = Math.Max(0, Cols_ - 1); _hb.LargeChange = PageCols; _hb.SmallChange = 1; if (_hb.Value != _top) _hb.Value = Math.Min(_top, Math.Max(0, _hb.Maximum - _hb.LargeChange + 1)); } return true; }
         void Bars()
         {
+            if (DownBars()) return;
             bool need = RowCount > PageRows;
             if (_sb.Visible != need) _sb.Visible = need;
             int max = Math.Max(0, RowCount - PageRows); if (_top > max) _top = max;
@@ -201,16 +207,18 @@ namespace MapNow
         protected override void OnResize(EventArgs e) { base.OnResize(e); Bars(); }
         Rectangle Cell(int i)
         {
+            if (Down) return new Rectangle((i / PageRows - _top) * ColW, i % PageRows * RowH, ColW, RowH);
             int row = LineOf(i) - _top, col = i % PerRow, w = Wide ? AreaW : AreaW / PerRow;
             return new Rectangle(col * w, HeadH + row * RowH, w, RowH);
         }
         int HitItem(Point p)
         {
+            if (Down) { int r = p.Y / RowH, k = r >= PageRows || p.Y < 0 ? -1 : (p.X / ColW + _top) * PageRows + r; return k >= 0 && k < _v.Count ? k : -1; }
             if (p.Y < HeadH || p.X >= AreaW) return -1;
             int row = (p.Y - HeadH) / RowH + _top, w = Wide ? AreaW : AreaW / PerRow, col = Math.Min(PerRow - 1, p.X / Math.Max(1, w)), i = _heads.Count > 0 ? AtLine(row) : row * PerRow + col;
             return i >= 0 && i < _v.Count ? i : -1;
         }
-        void EnsureVisible() { int r = LineOf(_cur); if (r < _top) _top = _heads.Any(h => h.at == _cur) ? r - 1 : r; else if (r >= _top + PageRows) _top = r - PageRows + 1; if (_top < 0) _top = 0; Bars(); }
+        void EnsureVisible() { if (Down) { int c = _cur / PageRows; if (c < _top) _top = c; else if (c >= _top + PageCols) _top = c - PageCols + 1; Bars(); return; } int r = LineOf(_cur); if (r < _top) _top = _heads.Any(h => h.at == _cur) ? r - 1 : r; else if (r >= _top + PageRows) _top = r - PageRows + 1; if (_top < 0) _top = 0; Bars(); }
         void SetCursor(int i, bool notify = true) { if (_v.Count == 0) { _cur = 0; Invalidate(); if (notify) CursorMoved?.Invoke(); return; } _cur = Math.Max(0, Math.Min(_v.Count - 1, i)); EnsureVisible(); Invalidate(); CursorMoved?.Invoke(); }
         public bool GoTo(string name) { int i = _v.FindIndex(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)); if (i < 0) return false; _anchor = i; if (Ex) Only(i); SetCursor(i); return true; } void Only(int i) { Marked.Clear(); if (i >= 0 && i < _v.Count && !_v[i].Up) Marked.Add(_v[i]); Invalidate(); MarksChanged?.Invoke(); }
         public void GoIndex(int i) { _anchor = i; SetCursor(i); }
@@ -225,6 +233,8 @@ namespace MapNow
         int _sizing = -1, _sizeX, _sizeW;
         int HitEdge(Point p) { if (p.Y >= HeadH) return -1; foreach (var (c, r, i) in ColRects()) { if (c.Id != "name" && Math.Abs(p.X - r.Left) <= T.Dpi(4)) return i; } return -1; }
 
+        /// <summary>종류마다 이름에 색 (SwiftCommand 는 늘, SwiftExplorer 는 고르면)</summary>
+        public static bool Colored { get => Kit.GetBool("ex.colors", false); set => Kit.Set("ex.colors", value); } bool _dye = Colored; public void ReColor() { _dye = Colored; Invalidate(); } Color? Dye(VItem v) => Ex && !_dye ? null : Rules.ColorOf(v);
         // ── 그리기 ──
         /// <summary>타일 · 내용 보기의 한 칸: 큰 아이콘과 두세 줄</summary>
         void Card_(Graphics g, VItem v, Rectangle r, Color fg, bool cut, int i, bool mk)
@@ -238,7 +248,7 @@ namespace MapNow
             Told(); var t = T.Cur; var g = e.Graphics; g.Clear(t.Surface);
             const TextFormatFlags F = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
             if (_v.Count == 0) TextRenderer.DrawText(g, I18n.T(_filter.Length > 0 ? "거르기에 맞는 항목이 없습니다" : Empty), t.Font, new Rectangle(T.Dpi(20), HeadH, AreaW - T.Dpi(40), Height - HeadH), t.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
-            int first = _top * PerRow, last = Math.Min(_v.Count, (_top + PageRows + 1) * PerRow); if (_heads.Count > 0) { first = -1; last = -1; for (int l = _top; l <= _top + PageRows + 1 && l < RowCount; l++) { int a = AtLine(l); if (a >= 0) { if (first < 0) first = a; last = a + 1; } else { var h = _heads[-1 - a]; var hr = new Rectangle(0, HeadH + (l - _top) * RowH, AreaW, RowH); TextRenderer.DrawText(g, I18n.T(h.name) + "  (" + h.n + ")", t.Bold, new Rectangle(T.Dpi(10), hr.Y, hr.Width - T.Dpi(20), hr.Height), t.Accent, F); using (var p = new Pen(t.Border)) g.DrawLine(p, T.Dpi(10), hr.Bottom - 2, hr.Width - T.Dpi(10), hr.Bottom - 2); } } if (first < 0) first = last = 0; }
+            int first = Down ? _top * PageRows : _top * PerRow, last = Down ? Math.Min(_v.Count, (_top + PageCols + 1) * PageRows) : Math.Min(_v.Count, (_top + PageRows + 1) * PerRow); if (_heads.Count > 0) { first = -1; last = -1; for (int l = _top; l <= _top + PageRows + 1 && l < RowCount; l++) { int a = AtLine(l); if (a >= 0) { if (first < 0) first = a; last = a + 1; } else { var h = _heads[-1 - a]; var hr = new Rectangle(0, HeadH + (l - _top) * RowH, AreaW, RowH); TextRenderer.DrawText(g, I18n.T(h.name) + "  (" + h.n + ")", t.Bold, new Rectangle(T.Dpi(10), hr.Y, hr.Width - T.Dpi(20), hr.Height), t.Accent, F); using (var p = new Pen(t.Border)) g.DrawLine(p, T.Dpi(10), hr.Bottom - 2, hr.Width - T.Dpi(10), hr.Bottom - 2); } } if (first < 0) first = last = 0; }
             var cols = View == GridView.Details ? ColRects().ToList() : null;
             for (int i = first; i < last; i++)
             {
@@ -248,7 +258,7 @@ namespace MapNow
                 if (mk) bg = Kit.Mix(t.Surface, t.Accent, t.Dark ? 0.34 : 0.2); else if (cur && Active && !Ex) bg = Kit.Mix(bg, t.Accent, t.Dark ? 0.14 : 0.08); else if (i == _hot) bg = Kit.Mix(bg, t.Text, 0.04);
                 var cr = View == GridView.Details ? r : Rectangle.Inflate(r, -T.Dpi(2), -T.Dpi(1));
                 using (var b = new SolidBrush(bg)) g.FillRectangle(b, cr);
-                Color fg = v.Up ? t.SubText : Rules.ColorOf(v) ?? t.Text; bool cutv = ClipX.IsCut(v.Path); if (v.Hidden && Rules.ColorOf(v) == null) fg = t.SubText; if (cutv) fg = Kit.Mix(t.Surface, fg, 0.5);
+                Color fg = v.Up ? t.SubText : Dye(v) ?? t.Text; bool cutv = ClipX.IsCut(v.Path); if (v.Hidden && Dye(v) == null) fg = t.SubText; if (cutv) fg = Kit.Mix(t.Surface, fg, 0.5);
                 var font = v.Dir && !Ex ? t.Bold : t.Font;
                 if (View == GridView.Thumbs)
                 {
@@ -306,8 +316,9 @@ namespace MapNow
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Quick(""); Invalidate(); }
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            base.OnKeyDown(e); if (e.Handled || e.Alt || e.Control && !(Ex && (e.KeyCode == Keys.Space || e.KeyCode >= Keys.PageUp && e.KeyCode <= Keys.Down))) return;
-            int step = PerRow, to = _cur;
+            NoSlow(); base.OnKeyDown(e); if (e.Handled || e.Alt || e.Control && !(Ex && (e.KeyCode == Keys.Space || e.KeyCode >= Keys.PageUp && e.KeyCode <= Keys.Down))) return;
+            int step = PerRow, to = _cur; if (Down) { int pr = PageRows; switch (e.KeyCode) { case Keys.Up: to--; break; case Keys.Down: to++; break; case Keys.Left: to -= pr; break; case Keys.Right: to += pr; break; case Keys.PageUp: to -= pr * PageCols; break; case Keys.PageDown: to += pr * PageCols; break; default: goto rest; } if (to < 0 || to >= _v.Count && (e.KeyCode == Keys.Right || e.KeyCode == Keys.Down)) to = to < 0 ? e.KeyCode == Keys.PageUp ? 0 : _cur : e.KeyCode == Keys.Right && _cur / pr < (_v.Count - 1) / pr ? _v.Count - 1 : _cur; Step_(e, to); return; }
+            rest:
             switch (e.KeyCode)
             {
                 case Keys.Up: to -= step; break; case Keys.Down: to += step; break;
@@ -323,7 +334,13 @@ namespace MapNow
                 default: return;
             }
             to = Math.Max(0, Math.Min(_v.Count - 1, to)); e.Handled = true;
-            if (Ex) { if (e.Shift) { if (!e.Control) Marked.Clear(); for (int i = Math.Max(0, Math.Min(_anchor, to)); i <= Math.Max(_anchor, to) && i < _v.Count; i++) if (!_v[i].Up) Marked.Add(_v[i]); SetCursor(to); MarksChanged?.Invoke(); return; } if (!e.Control) { _anchor = to; Only(to); } SetCursor(to); return; }
+            if (Ex) { Step_(e, to); return; }
+            Keys_(e, to);
+        }
+        /// <summary>탐색기처럼: 화살표는 그것만 고름, Shift 는 처음 고른 데부터, Ctrl 은 자리만 옮김</summary>
+        void Step_(KeyEventArgs e, int to) { to = Math.Max(0, Math.Min(_v.Count - 1, to)); e.Handled = true; { if (e.Shift) { if (!e.Control) Marked.Clear(); for (int i = Math.Max(0, Math.Min(_anchor, to)); i <= Math.Max(_anchor, to) && i < _v.Count; i++) if (!_v[i].Up) Marked.Add(_v[i]); SetCursor(to); MarksChanged?.Invoke(); return; } if (!e.Control) { _anchor = to; Only(to); } SetCursor(to); return; } }
+        void Keys_(KeyEventArgs e, int to)
+        {
             if (e.Shift) { for (int i = Math.Min(_cur, to); i <= Math.Max(_cur, to) && i < _v.Count; i++) if (!_v[i].Up) Marked.Add(_v[i]); MarksChanged?.Invoke(); }
             _anchor = to; SetCursor(to);
         }
@@ -344,13 +361,13 @@ namespace MapNow
         // ── 마우스 ──
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            EndRename(true); Focus(); base.OnMouseDown(e);
+            NoSlow(); bool had = Focused; EndRename(true); Focus(); base.OnMouseDown(e);
             if (e.Button == MouseButtons.XButton1 || e.Button == MouseButtons.XButton2 || e.Button == MouseButtons.Middle) return;
             int edge = HitEdge(e.Location); if (edge >= 0 && e.Button == MouseButtons.Left) { _sizing = edge; _sizeX = e.X; _sizeW = Cols[edge].w; return; }
             if (e.Y < HeadH) { if (e.Button == MouseButtons.Left && Checks && ColRects().Any(c => c.col.Id == "name" && e.X >= c.r.X && e.X < c.r.X + CheckW)) { if (Marked.Count > 0) SetMarks(new VItem[0]); else SetMarks(_v); return; } if (e.Button == MouseButtons.Left) foreach (var (c, r, _) in ColRects()) if (r.Contains(e.X, 1)) { SortOn(c.Id); break; } if (e.Button == MouseButtons.Right) HeadMenu?.Invoke(e.Location); return; }
             _down = e.Location; int i = HitItem(e.Location);
             if (i < 0) { if (e.Button == MouseButtons.Left) { if ((ModifierKeys & Keys.Control) == 0 && Marked.Count > 0) SetMarks(new VItem[0]); _band = true; _bandBase = new HashSet<VItem>(Marked); _bandRect = Rectangle.Empty; Capture = true; } return; }
-            var v = _v[i]; if (e.Button == MouseButtons.Left && OnCheck(i, e.Location)) { _anchor = i; Toggle(i); SetCursor(i); return; }
+            var v = _v[i]; _slowAt = Ex && had && e.Button == MouseButtons.Left && e.Clicks == 1 && ModifierKeys == Keys.None && Marked.Count == 1 && Marked.Contains(v) && !v.Up && OnName(i, e.Location) ? i : -1; if (e.Button == MouseButtons.Left && OnCheck(i, e.Location)) { _anchor = i; Toggle(i); SetCursor(i); return; }
             if (e.Button == MouseButtons.Left)
             {
                 if ((ModifierKeys & Keys.Shift) != 0) { if ((ModifierKeys & Keys.Control) == 0) Marked.Clear(); for (int k = Math.Min(_anchor, i); k <= Math.Max(_anchor, i) && k < _v.Count; k++) if (!_v[k].Up) Marked.Add(_v[k]); SetCursor(i); MarksChanged?.Invoke(); return; }
@@ -360,6 +377,9 @@ namespace MapNow
             }
             else if (e.Button == MouseButtons.Right) { _rdrag = !v.Up; if (Ex) { if (!Marked.Contains(v)) Only(i); } else if (!Marked.Contains(v) && Marked.Count > 0) SetMarks(new VItem[0]); _anchor = i; SetCursor(i); }
         }
+        /// <summary>이미 고른 것의 이름을 천천히 한 번 더 누르면 이름 바꾸기 (두 번 누르기 · 끌기가 아닐 때)</summary>
+        int _slowAt = -1; System.Windows.Forms.Timer _slow; void NoSlow() { _slow?.Stop(); _slowAt = -1; } bool OnName(int i, Point p) { var r = Cell(i); if (View == GridView.Thumbs) return p.Y > r.Bottom - T.Fh(40); int x = r.X + CheckW + T.Dpi(View == GridView.Tiles || View == GridView.Content ? 58 : 30); int w = TextRenderer.MeasureText(_v[i].Name, T.Cur.Font).Width; return p.X >= x && p.X <= x + w; }
+        void Slow_(int i) { var v = _v[i]; if (_slow == null) { _slow = new System.Windows.Forms.Timer(); _slow.Tick += (s, e) => { _slow.Stop(); if (Focused && Marked.Count == 1 && Current != null && ReferenceEquals(Current, _slowV)) BeginRename(); }; Disposed += (s, e) => _slow.Dispose(); } _slowV = v; _slow.Interval = SystemInformation.DoubleClickTime + 50; _slow.Start(); } VItem _slowV;
         int _one = -1;   /* 고른 여럿 가운데 하나를 누름: 끌지 않고 놓으면 그것만 */ public event Action<Point> HeadMenu;
         int _dropAt = -1; bool _rdrag, _rover; /// <summary>방금 놓은 것이 오른쪽 단추로 끈 것인지 (복사 · 이동 · 바로 가기를 물어봄)</summary>
         public static bool RightDrop;
@@ -372,13 +392,13 @@ namespace MapNow
             {
                 _bandRect = Rectangle.FromLTRB(Math.Min(_down.X, e.X), Math.Min(_down.Y, e.Y), Math.Max(_down.X, e.X), Math.Max(_down.Y, e.Y));
                 Marked.Clear(); foreach (var b in _bandBase) Marked.Add(b);
-                for (int k = _heads.Count > 0 ? 0 : _top * PerRow; k < (_heads.Count > 0 ? _v.Count : Math.Min(_v.Count, (_top + PageRows + 1) * PerRow)); k++) if (!_v[k].Up && Cell(k).IntersectsWith(_bandRect)) Marked.Add(_v[k]);
+                for (int k = _heads.Count > 0 ? 0 : _top * (Down ? PageRows : PerRow); k < (_heads.Count > 0 ? _v.Count : Math.Min(_v.Count, Down ? (_top + PageCols + 1) * PageRows : (_top + PageRows + 1) * PerRow)); k++) if (!_v[k].Up && Cell(k).IntersectsWith(_bandRect)) Marked.Add(_v[k]);
                 Invalidate(); MarksChanged?.Invoke(); return;
             }
             if (_rdrag && e.Button == MouseButtons.Right && (Math.Abs(e.X - _down.X) > SystemInformation.DragSize.Width * 2 || Math.Abs(e.Y - _down.Y) > SystemInformation.DragSize.Height * 2)) { _rdrag = false; var d = DragData?.Invoke(Targets()); if (d != null) { DragFrom = this; try { DoDragDrop(d, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link); } finally { DragFrom = null; } } return; }
             if (_drag && e.Button == MouseButtons.Left && (Math.Abs(e.X - _down.X) > SystemInformation.DragSize.Width || Math.Abs(e.Y - _down.Y) > SystemInformation.DragSize.Height))
             {
-                _drag = false; var d = DragData?.Invoke(Targets()); if (d != null) { DragFrom = this; try { DoDragDrop(d, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link); } finally { DragFrom = null; } }
+                _drag = false; NoSlow(); var d = DragData?.Invoke(Targets()); if (d != null) { DragFrom = this; try { DoDragDrop(d, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link); } finally { DragFrom = null; } }
             }
             int h = HitItem(e.Location); if (h != _hot) { _hot = h; Invalidate(); }
         }
@@ -386,15 +406,16 @@ namespace MapNow
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e); if (_sizing >= 0) { _sizing = -1; LayoutChanged?.Invoke(); return; }
-            if (_one >= 0 && _drag && e.Button == MouseButtons.Left && _one < _v.Count) Only(_one); _one = -1; _drag = _rdrag = false; if (_band) { _band = false; Capture = false; Invalidate(); if (_bandRect.Width > 3) return; }
+            if (_slowAt >= 0 && _drag && e.Button == MouseButtons.Left && _slowAt < _v.Count && HitItem(e.Location) == _slowAt) Slow_(_slowAt); _slowAt = -1; if (_one >= 0 && _drag && e.Button == MouseButtons.Left && _one < _v.Count) Only(_one); _one = -1; _drag = _rdrag = false; if (_band) { _band = false; Capture = false; Invalidate(); if (_bandRect.Width > 3) return; }
             if (e.Button == MouseButtons.Right && e.Y >= HeadH) Menu?.Invoke(e.Location);
         }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (_hot >= 0) { _hot = -1; Invalidate(); } }
-        protected override void OnMouseDoubleClick(MouseEventArgs e) { base.OnMouseDoubleClick(e); int i = HitItem(e.Location); if (e.Button == MouseButtons.Left && i >= 0 && !OnCheck(i, e.Location)) Open?.Invoke(_v[i]); }
+        protected override void OnMouseDoubleClick(MouseEventArgs e) { base.OnMouseDoubleClick(e); NoSlow(); int i = HitItem(e.Location); if (e.Button == MouseButtons.Left && i >= 0 && !OnCheck(i, e.Location)) Open?.Invoke(_v[i]); }
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
             if ((ModifierKeys & Keys.Control) != 0 && View == GridView.Thumbs) { if (Size_ > 0) { Size_ = Math.Max(48, Math.Min(256, Size_ + Math.Sign(e.Delta) * 24)); Resized?.Invoke(); } else Thumb += Math.Sign(e.Delta) * 24; Bars(); Invalidate(); return; }
+            if (Down) { _top -= Math.Sign(e.Delta); Bars(); Invalidate(); return; }
             int n = View == GridView.Thumbs ? 1 : 3; _top = Math.Max(0, Math.Min(Math.Max(0, RowCount - PageRows), _top - Math.Sign(e.Delta) * n)); Bars(); Invalidate();
         }
 
@@ -424,10 +445,9 @@ namespace MapNow
         public void BeginRename()
         {
             var v = Current; if (v == null || v.Up) return; EndRename(false); EnsureVisible();
-            var r = Cell(_cur); var t = T.Cur; int off = View == GridView.Thumbs ? 0 : T.Dpi(32) + CheckW;
-            int nw = View == GridView.Details ? ColRects().Where(c => c.col.Id == "name").Select(c => c.r.Width).DefaultIfEmpty(r.Width).First() : r.Width;
+            var t = T.Cur;
             _edItem = v; _ed = new TextBox { Text = v.Name, BorderStyle = BorderStyle.FixedSingle, BackColor = t.Input, ForeColor = t.InputText, Font = t.Font };
-            _ed.SetBounds(r.X + off, View == GridView.Thumbs ? r.Bottom - T.Fh(34) : r.Y + 1, Math.Max(T.Dpi(120), nw - off - T.Dpi(4)), r.Height);
+            PlaceEd();
             _ed.PreviewKeyDown += (s, e) => { if (e.KeyCode == Keys.Tab) e.IsInputKey = true; };
             _ed.KeyDown += (s, e) =>
             {
@@ -439,6 +459,7 @@ namespace MapNow
             _ed.LostFocus += (s, e) => EndRename(true);
             Controls.Add(_ed); _ed.BringToFront(); _ed.Focus(); _ed.Select(0, v.Base.Length);
         }
+        void PlaceEd() { var r = Cell(_cur); int off = View == GridView.Thumbs ? 0 : T.Dpi(32) + CheckW, nw = View == GridView.Details ? ColRects().Where(c => c.col.Id == "name").Select(c => c.r.Width).DefaultIfEmpty(r.Width).First() : r.Width; _ed.SetBounds(r.X + off, View == GridView.Thumbs ? r.Bottom - T.Fh(34) : r.Y + 1, Math.Max(T.Dpi(120), nw - off - T.Dpi(4)), r.Height); }
         void EndRename(bool ok)
         {
             if (_ed == null) return; var ed = _ed; var v = _edItem; _ed = null; string n = ed.Text.Trim(); Controls.Remove(ed); ed.Dispose(); if (ok && n.Length > 0 && n != v.Name) Renamed?.Invoke(v, n);

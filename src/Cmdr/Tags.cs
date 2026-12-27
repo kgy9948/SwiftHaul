@@ -18,6 +18,9 @@ namespace MapNow
         public static readonly (string id, string name, string title)[] Fields = { ("mtitle", "System.Title", "제목"), ("tags", "System.Keywords", "태그"), ("author", "System.Author", "만든 이"), ("comment", "System.Comment", "설명"), ("rating", "System.Rating", "별점") };
         static string Name(string id) => Fields.First(f => f.id == id).name;
         static readonly Props.Def[] Defs = Fields.Select(f => new Props.Def { Id = f.id, Name = f.name, Kind = f.id == "rating" ? 'n' : 't' }).ToArray();
+        /// <summary>SwiftHaul 로 붙였거나 찾아본 태그 이름 (왼쪽 칸에 보임, 마지막에 쓴 것이 앞). 파일 안의 태그를 모두 훑지는 않음</summary>
+        public static List<string> Known => (Kit.Get("tags.known", "") ?? "").Split('\n').Where(x => x.Length > 0).ToList(); public static void Seen(IEnumerable<string> l) { var n = l.Select(x => x.Trim()).Where(x => x.Length > 0 && x.IndexOf('"') < 0).ToList(); if (n.Count == 0) return; var a = n.Concat(Known).Distinct(StringComparer.OrdinalIgnoreCase).Take(20); Kit.Set("tags.known", string.Join("\n", a)); }
+        public static void Forget(string s) { var l = Known; l.RemoveAll(x => x == s); Kit.Set("tags.known", l.Count == 0 ? null : string.Join("\n", l)); } public static string Loc(string tag) => ExFind.Of("pc:", "tag:\"" + tag + "\"");
         /// <summary>지금 값들 (없으면 빈 글)</summary>
         public static Dictionary<string, string> Get(string p) { var m = Vfs.Sta(() => Props.Read(p, Defs)); return Fields.ToDictionary(f => f.id, f => m.TryGetValue(f.id, out var o) ? o.ToString() : ""); }
 
@@ -63,7 +66,7 @@ namespace MapNow
         public static Job Apply(IList<string> l, Dictionary<string, string> set, bool keepTime, string from) => Ops.Run(I18n.T("정보 고치기") + " · " + (l.Count == 1 ? Path.GetFileName(l[0]) : I18n.F("{0}개 항목", l.Count)), l, from, job =>
         {
             job.TotalFiles = l.Count; job.ScanDone = true; var done = new List<(string p, Dictionary<string, string> was, Dictionary<string, string> now)>(); try { foreach (var p in l) { job.Wait(); job.Current = p; try { var w = Set(p, set, keepTime); if (w != null) done.Add((p, w, w.Keys.ToDictionary(k => k, k => set[k]))); job.DoneFiles++; } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is COMException) { Ops.Fail(job, p, ex); } } }
-            finally { UndoLog.Tagged(done); }
+            finally { UndoLog.Tagged(done); if (done.Count > 0 && set.TryGetValue("tags", out var tg)) Seen(tg.Split(';')); }
         }, from);
 
         public static void Open(Fm f)

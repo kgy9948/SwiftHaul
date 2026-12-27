@@ -33,9 +33,10 @@ namespace MapNow
             if (args.Length > 0 && args[0].StartsWith("--index-")) return ServiceSetup.Admin(args);
             if (args.Length > 0 && args[0] == "--win11-trust") return Win11Menu.TrustCli(true);
             if (args.Length > 0 && args[0] == "--win11-untrust") return Win11Menu.TrustCli(false);
+            if (args.Length > 0 && args[0] == "--folders-back") { FolderHandler.Remove(); return 0; }   // 폴더 열기 · Win+E 를 탐색기로 되돌리기만
             if (args.Length > 0 && args[0] == "--unregister")
             {
-                Shell.RemoveAll(); Modes.RemoveLinks(); AutoStart.RemoveRun(); FolderHandler.Remove(); ServiceSetup.RemoveWithApp();
+                Shell.RemoveAll(); Modes.RemoveLinks(); AutoStart.RemoveRun(); FolderHandler.Remove(); JumpList.Remove(); ServiceSetup.RemoveWithApp();
                 try { Win11Menu.Apply(false, false); if (Kit.IsAdmin) Win11Menu.TrustCli(false); } catch { }
                 return 0;
             }
@@ -45,7 +46,7 @@ namespace MapNow
             if (args.Length > 0 && !args[0].StartsWith("--")) return CliMain(args);
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h" || args[0] == "/?")) return CliMain(new[] { "help" });
             var auto = AutoStart.Begin(args); bool back = auto != null && !auto.Window || args.Contains("--tray"); var want = Modes.All.FirstOrDefault(m => args.Contains(m.Arg)); Dictionary<string, object> first = null;
-            if (want != null) { int i = Array.IndexOf(args, want.Arg); first = MiniJson.O("op", "mode", "mode", want.Id, "text", string.Join(" ", args.Skip(i + 1).Where(x => !x.StartsWith("--")))); }
+            if (want != null) { int i = Array.IndexOf(args, want.Arg); first = MiniJson.O("op", "mode", "mode", want.Id, "text", Text(args.Skip(i + 1)), "new", args.Contains("--new")); }
             if (args.Contains("--bar")) first = MiniJson.O("op", "bar");
             if (first == null && back && Shell.SendToRunning(MiniJson.O("op", "nop"))) return 0; if (first != null) { first["id"] = Guid.NewGuid().ToString("N"); if (Shell.SendToRunning(first)) return 0; }
             if (!Kit.SingleInstance()) return 0;
@@ -56,6 +57,9 @@ namespace MapNow
             Kit.RunGui(() => new Host(first, back));
             return Kit.ExitCode;
         }
+
+        /// <summary>명령 줄의 글. "C:\" 처럼 역빗금으로 끝나는 따옴표는 뒤에 따옴표가 남아 옴</summary>
+        internal static string Text(IEnumerable<string> a) { var s = string.Join(" ", a.Where(x => !x.StartsWith("--"))); return s.EndsWith("\"") ? s.TrimEnd('"') + "\\" : s; }
 
         static void Gui()
         {

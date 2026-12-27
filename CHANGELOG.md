@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.11.1 (2026-12-27) — SwiftExplorer 가 더 탐색기답게 · SwiftExplorer: closer to Explorer
+- **목록 보기**가 탐색기처럼 위에서 아래로 채워지고 옆으로 넘어갑니다. 작은 아이콘 보기와 이제 다릅니다
+- **천천히 두 번 눌러 이름 바꾸기**: 고른 파일의 이름을 한 번 더 누르면 됩니다. **새 폴더**(Ctrl+Shift+N)는 묻는 창 없이 바로 생기고 그 자리에서 이름을 적습니다
+- 이름을 적는 동안 그 폴더에 다른 파일이 생기거나 사라지면 적던 이름이 없어지던 것을 고쳤습니다 (SwiftCommand 도)
+- 파일 이름은 보통 글씨 색입니다. 종류마다 다른 색은 설정에서 켤 수 있습니다
+- **왼쪽 칸에 휴대폰 · 서버 · 모음 · 태그**가 따로 나옵니다. 태그는 SwiftHaul 로 붙였거나 찾아본 것이고, 누르면 그 태그가 붙은 파일을 찾습니다
+- **작업 표시줄 아이콘을 오른쪽 클릭**하면 고정한 폴더 · 최근 폴더 · 새 창 · 네 모드가 나옵니다 (설정에서 끌 수 있음)
+- **두 화면 비교**: 나눈 탭에서 '비교' 를 켜면 한쪽에만 있는 것 · 더 새것 · 더 옛것 · 내용이 다른 것에 색이 붙고, 폴더를 옮기거나 파일이 바뀌면 다시 견줍니다. 다른 것만 골라 바로 복사할 수 있습니다
+- **다른 프로그램이 여는 폴더와 Win+E 를 SwiftExplorer 로** 받을 수 있습니다 (설정 → 다른 프로그램이 여는 폴더, 꺼진 것이 기본, 내 계정에만). 끄거나 앱을 지우면 앞의 설정으로 돌아갑니다. 이미 SwiftCommand 로 켜 둔 것은 그대로입니다
+- **SwiftExplorer 를 여는 단축키**를 따로 정할 수 있습니다 (정하기 전에는 없음)
+
+---
+- **The list view** fills downwards and continues to the side, as in Explorer. It now differs from small icons
+- **Rename with a slow second click** on the name of a selected file. **New folder** (Ctrl+Shift+N) appears at once, without a dialog, with its name open for typing
+- While you typed a name, a file appearing or vanishing in that folder threw the typed name away. Fixed (in SwiftCommand too)
+- File names use the plain text colour. Colours by type can be turned on in the settings
+- **Phones, servers, collections and tags** have their own entries on the left. Tags are those you set or searched with SwiftHaul; click one to find the files that carry it
+- **Right-click the taskbar icon** for pinned folders, recent folders, a new window and the four modes (can be turned off in the settings)
+- **Compare the two views**: turn on Compare in a split tab to colour what is on one side only, newer, older or different. It compares again when you change folder or a file changes. The differences can be selected and copied straight away
+- **Folders opened by other programs, and Win+E, can go to SwiftExplorer** (Settings, Folders opened by other programs; off by default, your account only). Turning it off or removing the app restores the earlier settings. If you already use this with SwiftCommand, it stays that way
+- **A shortcut of its own for opening SwiftExplorer** (none until you choose one)
+
 ## 1.11.0 (2026-12-27) — SwiftExplorer: 탐색기처럼, 탭과 나누기까지 · SwiftExplorer: like Explorer, with tabs and split view
 - **네 번째 모드 SwiftExplorer**: 보통 탐색기와 같은 모습입니다. 뒤로 · 앞으로 · 위로, 주소(눌러서 직접 입력), 폴더 안에서 찾기, 새로 만들기 · 잘라내기 · 복사 · 이름 바꾸기, 정렬 · 보기, 왼쪽 폴더 나무, 오른쪽 미리보기, 아래 상태 줄. 안쪽은 SwiftCommand 의 것이라 되돌리기 · 압축 파일 · 서버 · 휴대폰 · 여러 개 이름 바꾸기 · 체크섬도 그대로 됩니다
 - **탭**: 새로 열기 · 닫기 · 복제 · 고정 · 이름 · 색 · 끌어서 옮기기 · 닫은 탭 다시 열기, Ctrl · Shift 로 여러 탭을 골라 함께 닫기, 탭 위에 파일 놓기, 묶음으로 저장해 함께 열기. 켤 때 열어 둔 탭과 창이 그대로 돌아옵니다

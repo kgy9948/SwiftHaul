@@ -28,7 +28,8 @@ namespace MapNow
     {
         /// <summary>SwiftCommand 의 것 (fm.json). SwiftExplorer 는 탭마다 하나씩</summary>
         public static readonly FmState Main = new FmState(); public Action Saver; public readonly List<FTab>[] Tabs = { new List<FTab>(), new List<FTab>() }; public readonly int[] Cur = { 0, 0 }; public int Active; public double Split = 0.5; public bool Linked; public bool Dual = true, Stacked, Places = true; /// <summary>한 창 + 폴더 나무 (탐색기처럼)</summary>
-        public bool One; public int Dock; public int DockH = 220;
+        /// <summary>나눈 두 화면을 견주어 색으로 보이는 중 (SwiftExplorer, 저장하지 않음)</summary>
+        public bool Cmp; public bool One; public int Dock; public int DockH = 220;
         static bool _loaded; static string FilePath => Path.Combine(Kit.DataDir, "fm.json");
         public static bool Hold;
         public static void Load(string start = null)
@@ -134,7 +135,7 @@ namespace MapNow
 
     public static class Favs
     {
-        public static List<string> All { get => (Kit.Get("fm.favs", "") ?? "").Split('\n').Where(x => x.Length > 0).ToList(); set => Kit.Set("fm.favs", string.Join("\n", value)); }
+        public static List<string> All { get => (Kit.Get("fm.favs", "") ?? "").Split('\n').Where(x => x.Length > 0).ToList(); set { Kit.Set("fm.favs", string.Join("\n", value)); JumpList.Soon(); } }
         /// <summary>"위치" 또는 "이름\t위치"</summary>
         public static (string name, string loc) Parse(string s) { int i = s.IndexOf('\t'); return i < 0 ? (Vfs.Title(s), s) : (s.Substring(0, i), s.Substring(i + 1)); }
         public static bool Has(string loc) => All.Any(x => string.Equals(Parse(x).loc, loc, StringComparison.OrdinalIgnoreCase));
@@ -189,7 +190,7 @@ namespace MapNow
             if (hist && (Tab.Pos < 0 || Tab.Hist[Tab.Pos] != loc)) { if (Tab.Hist.Count == 0) { Tab.Hist.Add(Tab.Loc); Tab.Pos = 0; } if (Tab.Hist[Tab.Pos] != loc) { Tab.Hist.RemoveRange(Tab.Pos + 1, Tab.Hist.Count - Tab.Pos - 1); Tab.Hist.Add(loc); if (Tab.Hist.Count > 60) Tab.Hist.RemoveAt(0); Tab.Pos = Tab.Hist.Count - 1; } }
             if (Tab.Loc != loc) { Tab.Loc = loc; if (Tab.Filter.Length > 0) Tab.Filter = ""; } Tab.Cursor = cursor; FolderViews.Apply(Tab); Show_(false); Recent(loc); St.Save();
         }
-        static void Recent(string loc) { if (loc == "pc:" || loc.StartsWith("find:") || loc.StartsWith("set:") || FmState.Hold) return; var l = (Kit.Get("fm.recent", "") ?? "").Split('\n').Where(x => x.Length > 0 && x != loc).Take(29).ToList(); l.Insert(0, loc); Kit.Set("fm.recent", string.Join("\n", l)); }
+        static void Recent(string loc) { JumpList.Soon(); if (loc == "pc:" || loc.StartsWith("find:") || loc.StartsWith("set:") || FmState.Hold) return; var l = (Kit.Get("fm.recent", "") ?? "").Split('\n').Where(x => x.Length > 0 && x != loc).Take(29).ToList(); l.Insert(0, loc); Kit.Set("fm.recent", string.Join("\n", l)); }
         public void Up() { var p = Vfs.Parent(Loc); if (p != null) Go(p, Vfs.Title(Loc)); }
         public void Back() { if (Tab.Pos > 0) { Tab.Pos--; Jump(); } } public void Forward() { if (Tab.Pos < Tab.Hist.Count - 1) { Tab.Pos++; Jump(); } }
         void Jump() { string from = Vfs.Title(Tab.Loc); Tab.Loc = Tab.Hist[Tab.Pos]; Tab.Cursor = from; FolderViews.Apply(Tab); Show_(false); St.Save(); }
@@ -221,7 +222,7 @@ namespace MapNow
             else Grid.Empty = "비어 있습니다";
             Rows_();
             var up = Fm.Ex != null ? null : Vfs.Parent(loc); if (up != null) l.Insert(0, new VItem { Name = "..", Path = up, Dir = true, Up = true }); _shown = loc; Grid.Tint = Fm.TintFor(this); { var pk = Vfs.KindOf(loc); Grid.HeadText = pk == Place.Bin ? c => c.Id == "extra" ? "원래 있던 곳" : c.Id == "time" ? "지운 날짜" : c.Title : pk == Place.Set || pk == Place.Lib ? c => c.Id == "extra" ? "폴더" : c.Title : pk == Place.Recent ? c => c.Id == "extra" ? "폴더" : c.Id == "accessed" ? "연 때" : c.Title : (Func<GCol, string>)null; } Grid.Active = IsActive;
-            Grid.Extra = Grid.Extra; if (Grid.Filter != Tab.Filter) Grid.Filter = Tab.Filter; Lag.M("listed"); Grid.SetItems(l, keep ? null : Tab.Cursor, keep, sorted); if (App.Test.Length > 0) { Grid.Update(); Lag.M("rows"); } Tab.Cursor = Grid.Current?.Name; Watch(loc); Stat(); if (IsActive) Fm.CursorChanged();
+            Grid.Extra = Grid.Extra; if (Grid.Filter != Tab.Filter) Grid.Filter = Tab.Filter; Lag.M("listed"); Grid.SetItems(l, keep ? null : Tab.Cursor, keep, sorted); if (App.Test.Length > 0) { Grid.Update(); Lag.M("rows"); } Tab.Cursor = Grid.Current?.Name; Watch(loc); Stat(); if (IsActive) Fm.CursorChanged(); if (Fm.Ex != null) { Fm.CmpSoon(); Fm.Fresh_(this); }
             if (Kit.GetBool("fm.autosize", false) && Vfs.KindOf(loc) == Place.Local) Measure(l.Where(v => v.Dir && !v.Up && !v.Link && v.Size < 0));
         }
         void Rows_() { bool hid = Fm.ShowHidden, sys = Fm.ShowSystem; Grid.Extra = v => (hid || !v.Hidden) && (sys || (v.Attr & Native.A_SYSTEM) == 0 || !v.Hidden); Grid.DirsFirst = Kit.GetBool("fm.dirsfirst", true); }
