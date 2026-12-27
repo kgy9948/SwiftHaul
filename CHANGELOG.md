@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.10.2 (2026-12-27) — 처음 누른 단축키에도 바로 뜨는 찾기 · Search opens at once, also the first time
+- **찾기 단축키를 켜진 뒤 처음 누르면 막대나 창이 0.3 ~ 0.5초 늦게 뜨던 것.** 이제 처음에도 바로 뜹니다 (잰 값 0.05초 안쪽). 켜지고 조금 뒤, 보이지 않게 미리 준비해 둡니다
+- 준비가 끝나기 전에 눌러도 자리가 먼저 뜨고, 그동안 친 글자는 뒤의 프로그램이 아니라 막대로 들어갑니다
+- 색인을 아직 여는 중이면 그렇다고 알려 주고, 미리 쳐 둔 말을 열리는 대로 찾습니다
+- 절전 · 잠금에서 돌아왔을 때와 가끔(10분, 배터리로 쓸 때는 30분에 한 번) 필요한 것만 다시 불러 두어 오래 쉰 뒤에도 늦지 않게 합니다. 전체 화면 게임 중에는 하지 않습니다
+- 글꼴이 많이 설치된 PC 에서 앱이 조금 더 빨리 켜집니다
+
+---
+- **The first press of the search hotkey after the start showed the bar or window 0.3 to 0.5 seconds late.** It now opens at once the first time too (measured: under 0.05 seconds). It is made ready out of sight shortly after the start
+- If you press before that is done, its place shows first, and what you type goes into the bar, not into the program behind
+- While the index is still being opened the bar says so, and what you typed is searched as soon as it is ready
+- After sleep or unlocking, and now and then (every 10 minutes, 30 on battery), only what is needed is loaded again, so that it isn't late after a long rest. Not while a full-screen game runs
+- The app starts a little faster on PCs with many fonts installed
+
 ## 1.10.1 (2026-12-26) — 파일을 잃을 수 있던 문제들 · Faults that could lose files
 **미러, '바뀐 것만' 이동, ADB 로 휴대폰에서 옮기기를 쓴다면 꼭 업데이트해 주세요.**
 - **미러**: 대상 안에 다른 폴더를 가리키는 연결(정션 · 심볼릭 링크)이 있고 원본의 그 자리가 진짜 폴더면, 연결 너머의 파일까지 치웠습니다. 이제 그런 연결 너머는 덮어쓰지도 치우지도 않고 알려 줍니다. 고른 대상 폴더 자신은 연결이어도 됩니다

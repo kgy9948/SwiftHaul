@@ -39,7 +39,7 @@ namespace MapNow
         public static bool Free(IntPtr h, string s) { if (Host.Cur?.HotOn == s) return true; if (!Parse(s, out var m, out var v)) return false; if (App.Test.Length > 0) return true; if (!RegisterHotKey(h, 0x3FFF, m | 0x4000, v)) return false; UnregisterHotKey(h, 0x3FFF); return true; }
     }
 
-    public sealed class Host : Form
+    public sealed partial class Host : Form
     {
         public static Host Cur; public MainForm Main; SearchWindow _win; QuickBar _bar; NotifyIcon _tray; Hotkey _hot; Dictionary<string, object> _first; readonly bool _back; WinEvent _ev; IntPtr _evh; bool _gameOff, _told, _exit; IntPtr _prev; public static readonly DateTime Started = DateTime.Now;
         public string HotOn => _hot?.On ?? ""; public bool HotFailed { get; private set; } public bool HotPaused => _gameOff;
@@ -69,7 +69,7 @@ namespace MapNow
         void Closed_() { if (!Stay || _exit) { Close(); return; } Tray(true); Hub.I?.Seen(_win?.Visible == true || _bar?.Visible == true); if (!_told && !Kit.GetBool("tray.told", false)) { _told = true; Kit.Set("tray.told", true); try { _tray.ShowBalloonTip(7000, "SwiftHaul", I18n.F("뒤에서 기다립니다. {0} 을(를) 누르면 바로 찾을 수 있습니다. 완전히 끝내려면 이 아이콘을 오른쪽 클릭하세요.", Hotkey.Key), ToolTipIcon.Info); } catch { } } Trim(); }
         /// <summary>창을 닫아도 남아 있어야 하는지</summary>
         public bool Stay => !_exit && (Hotkey.Key.Length > 0 && HotOn.Length + (_gameOff ? 1 : 0) > 0 || _back);
-        bool _rb; void Rebuild() { if (_rb) return; _rb = true; Post(() => { _rb = false; I18n.Init(Kit.Get("lang", "auto")); Kit.ApplyTheme(); bool w = _win?.Visible == true; var wb = _win?.Bounds; _bar?.Dispose(); _bar = null; if (_win != null) { var o = _win; _win = null; if (w) { Window_(o); } o.Real = true; o.Close(); o.Dispose(); } if (Main != null && !Main.IsDisposed) { if (Main.Visible && Main.WindowState != FormWindowState.Minimized) Make(Main); else { EventHandler h = null; var f = Main; h = (s, e) => { if (f.IsDisposed || !f.Visible || f.WindowState == FormWindowState.Minimized) return; f.VisibleChanged -= h; f.Resize -= h; NoFlicker.HideForGood(f); Post(() => { if (Main == f) Make(f); }); }; f.VisibleChanged += h; f.Resize += h; } } if (_tray != null) { _tray.ContextMenuStrip?.Dispose(); _tray.ContextMenuStrip = null; TrayMenu(); } }); }
+        bool _rb; void Rebuild() { if (_rb) return; _rb = true; Post(() => { _rb = false; I18n.Init(Kit.Get("lang", "auto")); Kit.ApplyTheme(); bool w = _win?.Visible == true; var wb = _win?.Bounds; _bar?.Dispose(); _bar = null; WarmSoon(); if (_win != null) { var o = _win; _win = null; if (w) { Window_(o); } o.Real = true; o.Close(); o.Dispose(); } if (Main != null && !Main.IsDisposed) { if (Main.Visible && Main.WindowState != FormWindowState.Minimized) Make(Main); else { EventHandler h = null; var f = Main; h = (s, e) => { if (f.IsDisposed || !f.Visible || f.WindowState == FormWindowState.Minimized) return; f.VisibleChanged -= h; f.Resize -= h; NoFlicker.HideForGood(f); Post(() => { if (Main == f) Make(f); }); }; f.VisibleChanged += h; f.Resize += h; } } if (_tray != null) { _tray.ContextMenuStrip?.Dispose(); _tray.ContextMenuStrip = null; TrayMenu(); } }); }
 
         // ── 부탁 (탐색기 메뉴 · 바로 가기 · 명령 줄) ──
         void Ask(Dictionary<string, object> r)
@@ -83,7 +83,7 @@ namespace MapNow
         public bool ApplyHotkey(bool tell)
         {
             HotFailed = false; _gameOff = false; bool ok = _hot.Set(Hotkey.Key); if (!ok) { HotFailed = true; Kit.Log("단축키를 쓸 수 없음 (다른 프로그램이 사용 중): " + Hotkey.Key); }
-            if (Hotkey.Key.Length > 0 && ok) { if (_evh == IntPtr.Zero) { _ev = (h, e, w, o, c, t, ms) => { if (o == 0) Game(); }; _evh = SetWinEventHook(3, 3, IntPtr.Zero, _ev, 0, 0, 2); } Tray(true); if (tell || Main != null) Hub.Start(); } else if (_evh != IntPtr.Zero) { UnhookWinEvent(_evh); _evh = IntPtr.Zero; }
+            if (Hotkey.Key.Length > 0 && ok) { if (_evh == IntPtr.Zero) { _ev = (h, e, w, o, c, t, ms) => { if (o == 0) Game(); }; _evh = SetWinEventHook(3, 3, IntPtr.Zero, _ev, 0, 0, 2); } WarmSoon(); Tray(true); if (tell || Main != null) Hub.Start(); } else if (_evh != IntPtr.Zero) { UnhookWinEvent(_evh); _evh = IntPtr.Zero; }
             if (!ok && !tell) Tray(true); if (Hotkey.Key.Length == 0 && _tray != null && !_back) { _tray.Visible = false; } TrayText(); if (!ok && !tell && _tray != null) try { _tray.ShowBalloonTip(8000, "SwiftHaul", I18n.F("{0} 은(는) 다른 프로그램이 쓰고 있어 찾기 단축키로 쓸 수 없습니다. 설정에서 다른 키를 고르세요.", Hotkey.Key), ToolTipIcon.Warning); } catch { } return ok;
         }
         /// <summary>전체 화면 게임이 앞에 있으면 단축키를 내려놓음 (게임이 그 키를 받도록)</summary>
@@ -95,19 +95,21 @@ namespace MapNow
             if (h == IntPtr.Zero) return false; if (SHQueryUserNotificationState(out int st) == 0 && st == 3) return true; if (!GetWindowRect(h, out var r)) return false; var s = Screen.FromHandle(h).Bounds; if (r.L > s.Left || r.T > s.Top || r.R < s.Right || r.B < s.Bottom) return false; if ((GetWindowLongW(h, -16) & 0x00C00000) == 0x00C00000) return false; var b = new StringBuilder(64); GetClassNameW(h, b, 64); var c = b.ToString(); if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") return false;
             GetWindowThreadProcessId(h, out uint pid); if (pid == Process.GetCurrentProcess().Id) return false; try { using (var p = Process.GetProcessById((int)pid)) return Array.IndexOf(NotGames, p.ProcessName.ToLowerInvariant()) < 0; } catch { return true; }
         }
-        protected override void WndProc(ref Message m) { if (m.Msg == 0x312 && (int)m.WParam == 0x51F1) { HotPressed(Hotkey.Form_); return; } if (m.Msg == DevProbe.Msg && App.Test.Length > 0) { var pf = Environment.GetEnvironmentVariable("SWIFT_TEST_PROBE"); if (pf != null) DevProbe.Write(pf); return; } if (m.Msg == DevProbe.Msg + 1 && App.Test.Length > 0) { int w = (int)m.WParam; if (w < 2) Kit.Set("theme", w == 0 ? "dark" : "light"); else Kit.Set("lang", w == 2 ? "ko" : "en"); Kit.RequestRebuild(); return; } if (m.Msg == 0x219) Hub.I?.Wake(); base.WndProc(ref m); }
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x312 && (int)m.WParam == 0x51F1) { HotPressed(Hotkey.Form_); return; } if (m.Msg == DevProbe.Msg && App.Test.Length > 0) { var pf = Environment.GetEnvironmentVariable("SWIFT_TEST_PROBE"); if (pf != null) DevProbe.Write(pf); return; } if (m.Msg == DevProbe.Msg + 1 && App.Test.Length > 0) { int w = (int)m.WParam; if (w < 2) Kit.Set("theme", w == 0 ? "dark" : "light"); else Kit.Set("lang", w == 2 ? "ko" : "en"); Kit.RequestRebuild(); return; } if (m.Msg == DevProbe.Msg + 2 && App.Test.Length > 0) { _touched = default(DateTime); Touch(0); return; } if (m.Msg == DevProbe.Msg + 3 && App.Test.Length > 0) { Lag.M("press"); OpenSearchWindow(); return; } if (m.Msg == 0x219) Hub.I?.Wake(); base.WndProc(ref m); }
         /// <summary>단축키: 이미 앞에 있으면 숨기고, 아니면 마우스가 있는 화면에 바로</summary>
         public void HotPressed(string form)
         {
-            var fg = GetForegroundWindow(); Hub.Start(); if (form == "bar") { if (_bar != null && _bar.Visible) { _bar.Dismiss(true); return; } _prev = fg; if (_bar == null || _bar.IsDisposed || _bar.B != Looks.B) { _bar?.Dispose(); _bar = new QuickBar(this); } _bar.Popup(); return; }
+            Lag.M("press"); var fg = GetForegroundWindow(); Hub.Start(); Lag.M("hub"); if (form == "bar") { if (_bar != null && _bar.Visible) { _bar.Dismiss(true); return; } _prev = fg; if (_bar == null || _bar.IsDisposed || _bar.B != Looks.B) { var wait = Hold(); try { _bar?.Dispose(); _bar = new QuickBar(this); Lag.M("made"); _bar.Popup(); } finally { wait.Close(); wait.Dispose(); } WarmSoon(15000); return; } _bar.Popup(); if (Main == null && _win == null) Post(() => JitWin()); return; }
             if (Main != null && Main.Visible && Modes.Now == Modes.Search && Main.Page == "search" && (_win == null || !_win.Visible)) { if (fg == Main.Handle) { Main.WindowState = FormWindowState.Minimized; return; } _prev = fg; Open(Modes.Search); Main.Search?.FocusBox(); return; }
             if (_win != null && _win.Visible && fg == _win.Handle) { _win.Dismiss(); return; } _prev = fg; Window_(null); _win.Popup();
         }
+        /// <summary>막대가 아직 준비되지 않았을 때 그 자리에 바로</summary>
+        static Placeholder Hold() { var s = Screen.FromPoint(Cursor.Position).WorkingArea; int w = Math.Min(T.Dpi(Looks.B ? 860 : 700), s.Width - T.Dpi(40)); var p = new Placeholder(new Rectangle(s.X + (s.Width - w) / 2, s.Y + s.Height / 5, w, T.Fh(56) + 2), I18n.T("여는 중…")); p.Show(); p.Activate(); p.Update(); Lag.M("held"); return p; }
         void Window_(SearchWindow old) { if (_win == null || _win.IsDisposed) { _win = new SearchWindow(this); if (old != null) { _win.Take(old); _win.Show(); } } }
         /// <summary>숨길 때: 전에 쓰던 창으로 돌려줌</summary>
         public void GiveBack() { if (_prev != IntPtr.Zero && IsWindow(_prev)) SetForegroundWindow(_prev); _prev = IntPtr.Zero; Hub.I?.Seen(Main?.Visible == true && Main.Page == "search" || _win?.Visible == true); Trim(); }
         /// <summary>모양을 바꿈: 보이는 막대는 친 글 그대로 새 모양으로, 찾기 창은 다시 만듦</summary>
-        void NewLook() { if (_bar != null) { var o = _bar; bool v = o.Visible; string q = o.Said; _bar = null; if (v) { _bar = new QuickBar(this); _bar.Popup(); _bar.Said = q; _bar.ToEnd(); } o.Dispose(); } if (_win != null) { var o = _win; bool w = o.Visible; _win = null; if (w) Window_(o); o.Real = true; o.Close(); o.Dispose(); } if (Main != null && !Main.IsDisposed && Main.Page == "search") Main.RefreshPage(); }
+        void NewLook() { WarmSoon(); if (_bar != null) { var o = _bar; bool v = o.Visible; string q = o.Said; _bar = null; if (v) { _bar = new QuickBar(this); _bar.Popup(); _bar.Said = q; _bar.ToEnd(); } o.Dispose(); } if (_win != null) { var o = _win; bool w = o.Visible; _win = null; if (w) Window_(o); o.Real = true; o.Close(); o.Dispose(); } if (Main != null && !Main.IsDisposed && Main.Page == "search") Main.RefreshPage(); }
         public void OpenSearchWindow() { Hub.Start(); Window_(null); _win.Popup(); }
 
         /// <summary>숨은 뒤 잠시 지나면 화면용 메모리를 돌려줌 (색인은 그대로)</summary>
@@ -131,7 +133,7 @@ namespace MapNow
             _exit = true; if (Main != null && !Main.IsDisposed) { Main.Close(); if (Main != null && !Main.IsDisposed) { _exit = false; return; } return; }
             if (Updater.Pending != null && Updater.AutoInstall) Updater.ApplyPending(false); Close();
         }
-        bool _shut; void Shut() { if (_shut) return; _shut = true; try { _hot?.Clear(); if (_evh != IntPtr.Zero) UnhookWinEvent(_evh); _tray?.Dispose(); _tray = null; Hub.I?.Stop(); RunLog.Save(); } catch (Exception ex) { Kit.Log("끝내기: " + ex.Message); } }
+        bool _shut; void Shut() { if (_shut) return; _shut = true; try { WarmStop(); _hot?.Clear(); if (_evh != IntPtr.Zero) UnhookWinEvent(_evh); _tray?.Dispose(); _tray = null; Hub.I?.Stop(); RunLog.Save(); } catch (Exception ex) { Kit.Log("끝내기: " + ex.Message); } }
         protected override void OnFormClosed(FormClosedEventArgs e) { Shut(); base.OnFormClosed(e); }
     }
 }

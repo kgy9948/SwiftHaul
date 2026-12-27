@@ -116,7 +116,7 @@ namespace NowKit.UI
                 DwmExtendFrameIntoClientArea(Handle, ref m);
             }
             catch { }
-            SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0027); // SWP_FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER
+            SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0037); // SWP_FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER
         }
 
         static int ColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16);

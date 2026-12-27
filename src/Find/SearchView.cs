@@ -147,11 +147,15 @@ namespace MapNow.Find
             _h = h; T.DpiScale = T.FormScale(this); Text = Modes.Search.Name; try { Icon = Modes.IconOf(Modes.Search) ?? Icon.ExtractAssociatedIcon(Kit.ExePath); } catch { } KeyPreview = true; StartPosition = FormStartPosition.Manual; MinimumSize = new Size(T.Dpi(460), T.Dpi(300)); View = new SearchView(null, this) { Dock = DockStyle.Fill }; Controls.Add(View); var s = Kit.Get("find.win", "").Split(','); int w = T.Dpi(980), hh = T.Dpi(620); if (s.Length == 2 && int.TryParse(s[0], out int a) && int.TryParse(s[1], out int b)) { w = T.Dpi(a); hh = T.Dpi(b); } Size = new Size(w, hh); TopMost = Kit.GetBool("find.top", false); HandleCreated += (o, e) => Modes.Identify(this, Modes.Search);
         }
         public void Take(SearchWindow o) { Bounds = o.WindowState == FormWindowState.Normal ? o.Bounds : o.RestoreBounds; }
+        bool _quiet; protected override bool ShowWithoutActivation => _quiet; protected override CreateParams CreateParams { get { var c = base.CreateParams; if (_quiet) c.Style |= 0x08000000; return c; } }
+        /// <summary>미리 준비: 가린 채 한 번 띄워 그려 두고 숨김 (포커스 없이)</summary>
+        public void Prepare() { if (Visible) return; _quiet = true; try { if (!IsHandleCreated) CreateHandle(); if (!MapNow.Warm.Cloak(Handle, true)) return; MapNow.Warm.EnableWindow(Handle, false); Center_(); Show(); Refresh(); View.Refresh(); } finally { Hide(); MapNow.Warm.EnableWindow(Handle, true); _quiet = false; View.Sleep(); } }
+        void Center_() { var wa = Screen.FromPoint(Cursor.Position).WorkingArea; int w = Math.Min(Width, wa.Width - 20), h = Math.Min(Height, wa.Height - 20); if (WindowState == FormWindowState.Normal) SetBounds(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 3, w, h); }
         /// <summary>마우스가 있는 화면 가운데에</summary>
         public void Popup()
         {
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; if (!Visible) { var wa = Screen.FromPoint(Cursor.Position).WorkingArea; int w = Math.Min(Width, wa.Width - 20), h = Math.Min(Height, wa.Height - 20); if (WindowState == FormWindowState.Normal) SetBounds(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 3, w, h); if (Kit.GetBool("find.clear", false)) View.SetText(""); Show(); }
-            View.Wake(); Activate(); BringToFront(); View.FocusBox(); Hub.I?.Seen(true);
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; if (!Visible) { Center_(); if (Kit.GetBool("find.clear", false)) View.SetText(""); Show(); Lag.M("shown"); }
+            View.Wake(); Activate(); BringToFront(); View.FocusBox(); Update(); Lag.M("painted"); Hub.I?.Seen(true);
         }
         void Keep() { if (DevShot.On) return; var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; if (b.Width > 100) Kit.Set("find.win", (int)Math.Round(b.Width / (double)T.DpiScale) + "," + (int)Math.Round(b.Height / (double)T.DpiScale)); }
         public void Dismiss(bool back = true) { Keep(); Hide(); if (back) _h?.GiveBack(); else Hub.I?.Seen(_h?.Main?.Visible == true && _h.Main.Page == "search"); }

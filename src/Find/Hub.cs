@@ -54,6 +54,7 @@ namespace MapNow.Find
 
         void Loop()
         {
+            if (App.Test.Length > 0 && int.TryParse(Environment.GetEnvironmentVariable("SWIFT_TEST_SLOWINDEX"), out int slow)) Thread.Sleep(slow);
             try { var sw = Stopwatch.StartNew(); var x = Index.Load(F); if (x != null) { X = x;   /* 옛 것은 치우지 않고 둠: 아직 읽고 있는 화면이 있을 수 있음 (다 쓰면 저절로 치워짐) */ foreach (var v in x.Vols) { v.Online = false; } LoadMs = sw.ElapsedMilliseconds; } Loaded = true; _saved = X.Version; } catch (Exception ex) { Kit.Log("색인 열기 실패: " + ex); Loaded = true; }
             if (App.Test.Length > 0 && Environment.GetEnvironmentVariable("SWIFT_TEST_FROZEN") != null) { foreach (var v in X.Vols) v.Online = true; _listed = true; Tell(true); return; }   /* 재 보기용: 저장한 색인만 */
             Tell(true); while (!_stop.IsCancellationRequested)

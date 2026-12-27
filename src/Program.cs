@@ -49,7 +49,7 @@ namespace MapNow
             if (args.Contains("--bar")) first = MiniJson.O("op", "bar");
             if (first == null && back && Shell.SendToRunning(MiniJson.O("op", "nop"))) return 0; if (first != null) { first["id"] = Guid.NewGuid().ToString("N"); if (Shell.SendToRunning(first)) return 0; }
             if (!Kit.SingleInstance()) return 0;
-            SetupWizard.MarkExistingUser();
+            Warm.Fonts(); SetupWizard.MarkExistingUser();
             Shell.Refresh();
             Shell.Sync();
             System.Threading.Tasks.Task.Run(() => { if (App.Test.Length == 0) { Win11Menu.Sync(); try { FolderHandler.Sync(Kit.ExePath); } catch (Exception ex) { Kit.Log("폴더 열기: " + ex.Message); } } });   // Windows 11 기본 메뉴: 업데이트로 판이 바뀌었으면 다시 등록 (UAC 없이)
