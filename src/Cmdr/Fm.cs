@@ -161,6 +161,127 @@ namespace MapNow
             Start(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", "/d /k " + line, dir);
         }
         public static void Start(string file, string args, string dir, bool admin = false) { var p = new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true, WorkingDirectory = dir ?? "" }; if (admin) p.Verb = "runas"; try { System.Diagnostics.Process.Start(p)?.Dispose(); } catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { } }
+        public static readonly HashSet<string> AdminExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "exe", "msi", "msp", "bat", "cmd", "ps1", "reg", "msc", "cpl", "vbs", "wsf", "scr", "com" };
+        public static bool CanRunAdmin(VItem v)
+        {
+            if (v == null || v.Dir || v.Up || Vfs.KindOf(v.Path) != Place.Local) return false;
+            if (AdminExts.Contains(v.Ext)) return true;
+            if (string.Equals(v.Ext, "lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                var t = ShellLink.Target(v.Path);
+                if (string.IsNullOrEmpty(t)) return true;
+                if (Directory.Exists(t)) return false;
+                var te = Path.GetExtension(t).TrimStart('.');
+                return te.Length == 0 || AdminExts.Contains(te);
+            }
+            return false;
+        }
+        internal static (string file, string args, string dir) ResolveRunAdmin(string path, string args = "")
+        {
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException(I18n.T("찾을 수 없음"));
+            args = args ?? "";
+            string full = Vfs.KindOf(path) == Place.Local ? Path.GetFullPath(path) : path;
+            string dir = Vfs.KindOf(full) == Place.Local ? Path.GetDirectoryName(full) ?? "" : "";
+            string ext = Path.GetExtension(full).TrimStart('.').ToLowerInvariant();
+            if (ext == "lnk")
+            {
+                var tg = ShellLink.Target(full);
+                if (!string.IsNullOrEmpty(tg) && Vfs.KindOf(tg) == Place.Local)
+                {
+                    var td = Path.GetDirectoryName(tg);
+                    if (!string.IsNullOrEmpty(td) && Directory.Exists(td)) dir = td;
+                    var te = Path.GetExtension(tg).TrimStart('.').ToLowerInvariant();
+                    if (te == "ps1" || te == "msi" || te == "msp" || te == "reg" || te == "vbs" || te == "wsf")
+                        return ResolveRunAdmin(tg, args);
+                }
+                return (full, args, dir);
+            }
+            switch (ext)
+            {
+                case "ps1": return (Kit.SystemExe("powershell.exe"), "-NoLogo -ExecutionPolicy Bypass -File " + Kit.Quote(full) + (args.Length > 0 ? " " + args : ""), dir);
+                case "msi": return (Kit.SystemExe("msiexec.exe"), "/i " + Kit.Quote(full) + (args.Length > 0 ? " " + args : ""), dir);
+                case "msp": return (Kit.SystemExe("msiexec.exe"), "/p " + Kit.Quote(full) + (args.Length > 0 ? " " + args : ""), dir);
+                case "reg": return (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe"), Kit.Quote(full) + (args.Length > 0 ? " " + args : ""), dir);
+                case "vbs":
+                case "wsf": return (Kit.SystemExe("wscript.exe"), Kit.Quote(full) + (args.Length > 0 ? " " + args : ""), dir);
+                default: return (full, args, dir);
+            }
+        }
+        public static void StartAdmin(string path, string args = "") { var (file, a, dir) = ResolveRunAdmin(path, args); Start(file, a, dir, true); }
+        public static string HereDir(Fm f)
+        {
+            var loc = f?.Act?.Loc; if (string.IsNullOrEmpty(loc)) return null;
+            if (Vfs.KindOf(loc) == Place.Local) return loc;
+            if (loc.StartsWith("find:")) { var b = ExFind.Base(loc); if (Vfs.KindOf(b) == Place.Local) return b; }
+            return null;
+        }
+        internal static string ClipPath()
+        {
+            try
+            {
+                if (!Clipboard.ContainsText()) return null;
+                var s = (Clipboard.GetText() ?? "").Trim().Trim('"');
+                return s.Length > 0 && s.Length <= 1024 && s.IndexOfAny(new[] { '\r', '\n' }) < 0 ? s : null;
+            }
+            catch { return null; }
+        }
+        static string WtPath()
+        {
+            var la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrEmpty(la)) { var p = Path.Combine(la, @"Microsoft\WindowsApps\wt.exe"); if (File.Exists(p)) return p; }
+            foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+            {
+                var t = d.Trim(); if (t.Length == 0) continue;
+                try { var p = Path.Combine(t, "wt.exe"); if (File.Exists(p)) return p; } catch { }
+            }
+            return null;
+        }
+        public static bool HasWt => WtPath() != null;
+        static string CleanDir(string d) => d.TrimEnd('\\') + (d.TrimEnd('\\').EndsWith(":") ? "\\" : "");
+        internal static (string file, string args, string dir, bool admin) ResolveTerm(string kind, string dir, bool admin, string extraArgs = "")
+        {
+            extraArgs = (extraArgs ?? "").Trim();
+            string d = !string.IsNullOrEmpty(dir) && Vfs.KindOf(dir) == Place.Local ? dir : null;
+            switch ((kind ?? "ps").ToLowerInvariant())
+            {
+                case "cmd":
+                    return (Kit.SystemExe("cmd.exe"),
+                        admin && d != null ? "/d /k cd /d " + Kit.Quote(CleanDir(d)) + (extraArgs.Length > 0 ? " & " + extraArgs : "") : extraArgs,
+                        d, admin);
+                case "wt":
+                {
+                    string da = d != null ? "-d " + Kit.Quote(CleanDir(d)) : "";
+                    return (WtPath() ?? "wt.exe", da + (extraArgs.Length > 0 ? (da.Length > 0 ? " " : "") + extraArgs : ""), d, admin);
+                }
+                case "pwsh":
+                case "ps":
+                default:
+                {
+                    string exe = string.Equals(kind, "pwsh", StringComparison.OrdinalIgnoreCase) ? "pwsh.exe" : Kit.SystemExe("powershell.exe");
+                    string a = admin && d != null && extraArgs.Length == 0
+                        ? "-NoLogo -NoExit -Command Set-Location -LiteralPath '" + CleanDir(d).Replace("'", "''") + "'"
+                        : "-NoLogo" + (extraArgs.Length > 0 ? " " + extraArgs : "");
+                    return (exe, a, d, admin);
+                }
+            }
+        }
+        public static void OpenTerm(string kind, string dir, bool admin, string extraArgs = "")
+        {
+            var (file, args, d, adm) = ResolveTerm(kind, dir, admin, extraArgs);
+            Start(file, args, d, adm);
+        }
+        public ToolStripMenuItem TermMenu(string dir)
+        {
+            var s = new ToolStripMenuItem(I18n.T("터미널에서 열기")); s.DropDown.Renderer = new TMenuRenderer();
+            bool same = string.Equals((dir ?? "").TrimEnd('\\'), (HereDir(this) ?? "").TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            void T_(string tx, string kind, bool adm, string key = "") => s.DropDownItems.Add(new ToolStripMenuItem(I18n.T(tx), null, (a, b) => Safe(() => OpenTerm(kind, dir, adm))) { ShortcutKeyDisplayString = same ? key : "" });
+            T_("PowerShell", "ps", false, KeyT("nav.term"));
+            T_("PowerShell (관리자)", "ps", true, KeyT("nav.termadmin"));
+            T_("명령 프롬프트", "cmd", false, KeyT("nav.cmd"));
+            T_("명령 프롬프트 (관리자)", "cmd", true, KeyT("nav.cmdadmin"));
+            if (HasWt) { s.DropDownItems.Add(new ToolStripSeparator()); T_("Windows 터미널", "wt", false, KeyT("nav.wt")); T_("Windows 터미널 (관리자)", "wt", true, KeyT("nav.wtadmin")); }
+            return s;
+        }
 
         // ── 도움 ──
         public void Safe(Action a, Action after = null) { try { a(); after?.Invoke(); } catch (OperationCanceledException) { } catch (Exception ex) { var e = ex is AggregateException x ? x.GetBaseException() : ex; Kit.Log("파일 화면: " + ex); OpLog.Add(e.Message, true); Dialogs.Error(Host, e.Message); } }
@@ -177,14 +298,36 @@ namespace MapNow
         /// <summary>방금 만든 것의 이름을 바로 고칠 수 있게 (목록에 나타나면)</summary>
         public void RenameSoon(string name) { int n = 0; var t = new System.Windows.Forms.Timer { Interval = 120 }; t.Tick += (s, e) => { if (IsDisposed || ++n > 20) { t.Dispose(); return; } if (Act.Grid.Current?.Name != name && !Act.Grid.GoTo(name)) return; t.Dispose(); Act.Grid.Focus(); Act.Grid.BeginRename(); }; t.Start(); }
         public void ShowMenu(Control c, Point p, params string[] ids) { var m = NewMenu(); Fill(m.Items, ids); m.Show(c, p); }
-        string KeyT(string id) => Ex != null ? Explorer.KeyOf(id) : Cmds.KeyText(id); bool Can(Cmd c) => Ex != null && c.Id == "tab.reopen" ? ExStore.Closed.Count > 0 : c.When == null || c.When(this);
+        internal string KeyT(string id) => Ex != null ? Explorer.KeyOf(id) : Cmds.KeyText(id); internal bool Can(Cmd c) => Ex != null && c.Id == "tab.reopen" ? ExStore.Closed.Count > 0 : c.When == null || c.When(this);
+        internal bool VisibleCmd(Cmd c) => c != null && c.Id != "ex.runadmin" && (Ex == null ? !c.Id.StartsWith("ex.") && c.Id != "cmp.live" && c.Id != "cmp.pick" : c.Id != "pane.one" && c.Id != "view.cmd" && c.Id != "view.cmdname");
         void Fill(ToolStripItemCollection items, IEnumerable<string> ids) { foreach (var id in ids) { if (id == "-") { if (items.Count > 0 && !(items[items.Count - 1] is ToolStripSeparator)) items.Add(new ToolStripSeparator()); continue; } var c = Cmds.Find(id); if (c == null) continue; var it = new ToolStripMenuItem(I18n.T(c.Title)) { ShortcutKeyDisplayString = KeyT(id), Enabled = Can(c) }; if (c.On != null) it.Checked = c.On(this); it.Click += (s, e) => Run(id); items.Add(it); } }
-        void BigMenu(Control c, Point p) { var m = NewMenu(); foreach (var g in Cmds.All.Where(x => Ex != null || !x.Id.StartsWith("ex.")).GroupBy(x => x.Cat)) { var s = new ToolStripMenuItem(I18n.T(g.Key)); s.DropDown.Renderer = new TMenuRenderer(); var key = g.ToList(); s.DropDownItems.Add("…"); s.DropDownOpening += (a, b) => { s.DropDownItems.Clear(); Fill(s.DropDownItems, key.Select(x => x.Id)); }; m.Items.Add(s); } if (UserCmds.All.Count > 0) { var s = new ToolStripMenuItem(I18n.T("내 명령")); s.DropDown.Renderer = new TMenuRenderer(); foreach (var u in UserCmds.All) { var uu = u; s.DropDownItems.Add(new ToolStripMenuItem(u.Name, null, (a, b) => Safe(() => UserCmds.Run(this, uu, ""))) { ShortcutKeyDisplayString = u.Key }); } m.Items.Add(s); } m.Items.Add(new ToolStripSeparator()); foreach (var (k, tx) in new[] { ("jobs", "작업"), ("new", "새 작업"), ("settings", "설정") }) { var kk = k; m.Items.Add(I18n.T(tx), null, (a, b) => ToJobs(kk)); } m.Show(c, p); }
+        void BigMenu(Control c, Point p) { var m = NewMenu(); foreach (var g in Cmds.All.Where(VisibleCmd).GroupBy(x => x.Cat)) { var s = new ToolStripMenuItem(I18n.T(g.Key)); s.DropDown.Renderer = new TMenuRenderer(); var key = g.ToList(); s.DropDownItems.Add("…"); s.DropDownOpening += (a, b) => { s.DropDownItems.Clear(); Fill(s.DropDownItems, key.Select(x => x.Id)); }; m.Items.Add(s); } if (UserCmds.All.Count > 0) { var s = new ToolStripMenuItem(I18n.T("내 명령")); s.DropDown.Renderer = new TMenuRenderer(); foreach (var u in UserCmds.All) { var uu = u; s.DropDownItems.Add(new ToolStripMenuItem(u.Name, null, (a, b) => Safe(() => UserCmds.Run(this, uu, ""))) { ShortcutKeyDisplayString = u.Key }); } m.Items.Add(s); } m.Items.Add(new ToolStripSeparator()); foreach (var (k, tx) in new[] { ("jobs", "작업"), ("new", "새 작업"), ("settings", "설정") }) { var kk = k; m.Items.Add(I18n.T(tx), null, (a, b) => ToJobs(kk)); } m.Show(c, p); }
         public void ColumnMenu(Pane p, Point at) { p.Take(); var m = NewMenu(); foreach (var c in GCol.All.Skip(1)) { var cc = c; m.Items.Add(new ToolStripMenuItem(I18n.T(c.Title), null, (s, e) => p.ToggleCol(cc.Id)) { Checked = p.Grid.Cols.Any(x => x.col == cc) }); } var mt = new ToolStripMenuItem(I18n.T("그림 · 소리 · 문서 정보")); mt.DropDown.Renderer = new TMenuRenderer(); foreach (var c in GCol.Meta) { var cc = c; mt.DropDownItems.Add(new ToolStripMenuItem(I18n.T(c.Title), null, (s, e) => p.ToggleCol(cc.Id)) { Checked = p.Grid.Cols.Any(x => x.col == cc) }); } m.Items.Add(mt); m.Items.Add(new ToolStripSeparator()); m.Items.Add(I18n.T("기본 열로"), null, (s, e) => p.ResetCols()); m.Show(p.Grid, at); }
         public void ItemMenu(Pane p, Point at)
         {
-            p.Take(); var t = p.Grid.Targets(); if (t.Count == 0 && Vfs.KindOf(p.Loc) == Place.Bin) { ShowMenu(p.Grid, at, "edit.undo", "nav.refresh", "bin.empty"); return; } if (t.Count == 0) { ShowMenu(p.Grid, at, "edit.undo", "edit.redo", "-", "file.newmenu", "file.mkdir", "clip.paste", "-", "view.menu", "sort.menu", "-", "nav.refresh", "nav.term", "nav.fav", "-", "sel.all", "file.props"); return; } var k = Vfs.KindOf(p.Loc); var ids = new List<string> { "file.open", "file.openwith", "file.view", "file.edit", "nav.newtab", "nav.reveal", "-", "clip.cut", "clip.copy", "clip.paste", "clip.path", "-", "file.copy", "file.move", "file.dup", "-", "file.rename", "name.multi", "file.delete", "-", "arc.pack", "arc.unpack", "sum.make", "set.add", "file.attr", "file.tags", "-", "cloud.keep", "cloud.free", "nav.pin", "nav.unpin", "-", "file.shell", "file.props" }; if (k == Place.Registry) ids = new List<string> { "file.open", "reg.new", "reg.export", "clip.path", "-", "file.copy", "file.rename", "file.delete" }; if (k == Place.Home) ids = new List<string> { "file.open", "nav.newtab", "nav.fav", "file.props" }; if (k == Place.Bin) ids = new List<string> { "bin.restore", "bin.other", "-", "clip.cut", "file.erase", "-", "bin.empty" };
-            if (k == Place.Home) ids.AddRange(new[] { "-", "drive.eject", "drive.label", "drive.format" }); if (k == Place.Local) ids.Insert(1, "drive.mount"); if (Ex != null) { int nt = ids.IndexOf("nav.newtab"); if (nt >= 0) ids.InsertRange(nt + 1, new[] { "ex.openwin", "ex.tocopy", "ex.tomove" }); } if (St.One) ids = ids.Select(i => i == "file.copy" ? "file.copyto" : i == "file.move" ? "file.moveto" : i).ToList(); var m = NewMenu(); Fill(m.Items, ids.Where(i => i == "-" || Cmds.Find(i)?.When == null || Cmds.Find(i).When(this))); if (k == Place.Local) { int at_ = m.Items.Cast<ToolStripItem>().TakeWhile(x => x.Text != I18n.T("연결 프로그램…")).Count(); if (t.Count == 1 && !t[0].Dir && at_ < m.Items.Count) { m.Items.RemoveAt(at_); m.Items.Insert(at_, OpenWith.Menu(this, t[0])); } m.Items.Add(OpenWith.SendTo(this, t)); } foreach (var u in UserCmds.All.Where(x => x.Menu)) { var uu = u; m.Items.Add(u.Name, null, (s, e) => Safe(() => UserCmds.Run(this, uu, ""))); } m.Show(p.Grid, at);
+            p.Take(); bool shift = (Control.ModifierKeys & Keys.Shift) != 0; var t = p.Grid.Targets(); if (t.Count == 0 && Vfs.KindOf(p.Loc) == Place.Bin) { ShowMenu(p.Grid, at, "edit.undo", "nav.refresh", "bin.empty"); return; }
+            if (t.Count == 0)
+            {
+                var m0 = NewMenu();
+                if (p.Denied && !Kit.IsAdmin) Fill(m0.Items, new[] { "app.admin", "-" });
+                Fill(m0.Items, new[] { "edit.undo", "edit.redo", "-", "file.newmenu", "file.mkdir", "clip.paste", "-", "view.menu", "sort.menu", "-", "nav.refresh" });
+                if (HereDir(this) is string hd) { m0.Items.Add(TermMenu(hd)); if (shift) Fill(m0.Items, new[] { "nav.explorer", "clip.path" }); } else Fill(m0.Items, new[] { "nav.term" });
+                if (shift && !p.Denied && !Kit.IsAdmin) Fill(m0.Items, new[] { "app.admin" });
+                Fill(m0.Items, new[] { "nav.fav", "-", "sel.all", "file.props" });
+                m0.Show(p.Grid, at); return;
+            }
+            var k = Vfs.KindOf(p.Loc); var ids = new List<string> { "file.open", "file.openwith", "file.view", "file.edit", "nav.newtab", "nav.reveal", "-", "clip.cut", "clip.copy", "clip.paste", "clip.path", "-", "file.copy", "file.move", "file.dup", "-", "file.rename", "name.multi", "file.delete", "-", "arc.pack", "arc.unpack", "sum.make", "set.add", "file.attr", "file.tags", "-", "cloud.keep", "cloud.free", "nav.pin", "nav.unpin", "-", "file.shell", "file.props" }; if (k == Place.Registry) ids = new List<string> { "file.open", "reg.new", "reg.export", "clip.path", "-", "file.copy", "file.rename", "file.delete" }; if (k == Place.Home) ids = new List<string> { "file.open", "nav.newtab", "nav.fav", "file.props" }; if (k == Place.Bin) ids = new List<string> { "bin.restore", "bin.other", "-", "clip.cut", "file.erase", "-", "bin.empty" };
+            if (k == Place.Home) ids.AddRange(new[] { "-", "drive.eject", "drive.label", "drive.format" }); if (k == Place.Local) ids.Insert(1, "drive.mount");
+            if (t.Count == 1 && !t[0].Dir && Vfs.KindOf(t[0].Path) == Place.Local && (CanRunAdmin(t[0]) || shift) && ids.Contains("file.open")) ids.Insert(ids.IndexOf("file.open") + 1, "file.runadmin");
+            if (shift && k != Place.Registry && k != Place.Bin)
+            {
+                int cp = ids.IndexOf("clip.path"); if (cp >= 0) ids.InsertRange(cp + 1, new[] { "clip.name", "clip.unc" });
+                int tg = ids.IndexOf("file.tags"); if (tg >= 0) ids.InsertRange(tg + 1, new[] { "file.perm", "file.link" });
+                if (!Kit.IsAdmin) ids.AddRange(new[] { "-", "app.admin" });
+            }
+            if (Ex != null) { int nt = ids.IndexOf("nav.newtab"); if (nt >= 0) ids.InsertRange(nt + 1, new[] { "ex.openwin", "ex.tocopy", "ex.tomove" }); } if (St.One) ids = ids.Select(i => i == "file.copy" ? "file.copyto" : i == "file.move" ? "file.moveto" : i).ToList(); var m = NewMenu(); Fill(m.Items, ids.Where(i => i == "-" || Cmds.Find(i)?.When == null || Cmds.Find(i).When(this)));
+            if (t.Count == 1 && t[0].Dir && !t[0].Up && Vfs.KindOf(t[0].Path) == Place.Local) { int sh = m.Items.Cast<ToolStripItem>().TakeWhile(x => x.Text != I18n.T("Windows 메뉴…")).Count(); m.Items.Insert(Math.Min(sh, m.Items.Count), TermMenu(t[0].Path)); }
+            if (k == Place.Local) { int at_ = m.Items.Cast<ToolStripItem>().TakeWhile(x => x.Text != I18n.T("연결 프로그램…")).Count(); if (t.Count == 1 && !t[0].Dir && at_ < m.Items.Count) { m.Items.RemoveAt(at_); m.Items.Insert(at_, OpenWith.Menu(this, t[0])); } m.Items.Add(OpenWith.SendTo(this, t)); } foreach (var u in UserCmds.All.Where(x => x.Menu)) { var uu = u; m.Items.Add(u.Name, null, (s, e) => Safe(() => UserCmds.Run(this, uu, ""))); } m.Show(p.Grid, at);
         }
 
         // ── 비교 표시 색 ──

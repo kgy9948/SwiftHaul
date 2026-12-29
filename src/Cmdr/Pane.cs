@@ -121,14 +121,14 @@ namespace MapNow
         {
             _p.Take(); if (e.X > Width - T.Dpi(28)) { Favs.Toggle(_p.Loc); Invalidate(); _p.Fm.Rail.Reload(); return; }
             int h = _r.FindIndex(x => x.r.Contains(e.Location)); if (e.Button == MouseButtons.Middle && h >= 0) { _p.NewTab(_r[h].loc); return; }
-            if (e.Button == MouseButtons.Right) { _p.Fm.ShowMenu(this, e.Location, "clip.path", "nav.goto", "-", "nav.fav", "nav.term"); return; }
+            if (e.Button == MouseButtons.Right) { _p.Fm.ShowMenu(this, e.Location, "clip.path", "nav.pastego", "nav.goto", "-", "nav.fav", "nav.term", "nav.termadmin"); return; }
             if (h >= 0 && h < _r.Count - 1) _p.Go(_r[h].loc, Vfs.Title(_p.Loc)); else Edit();
         }
         public void Edit()
         {
             if (_ed != null) return; var t = T.Cur; _ed = new TextBox { Text = _p.Loc == "pc:" ? "" : _p.Loc.StartsWith("find:") ? ExFind.Base(_p.Loc) : _p.Loc, BorderStyle = BorderStyle.None, BackColor = t.Input, ForeColor = t.InputText, Font = t.Font, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.FileSystemDirectories };
             _ed.SetBounds(T.Dpi(10), (Height - _ed.PreferredHeight) / 2, Width - T.Dpi(44), _ed.PreferredHeight); Controls.Add(_ed); _ed.Focus(); _ed.SelectAll();
-            _ed.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; End(); _p.Grid.Focus(); } else if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; var x = _ed.Text; End(); _p.Grid.Focus(); _p.GoText(x); } }; _ed.LostFocus += (s, e) => End();
+            _ed.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; End(); _p.Grid.Focus(); } else if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; bool adm = e.Control && e.Shift; var x = _ed.Text; End(); _p.Grid.Focus(); _p.Fm.Safe(() => _p.GoText(x, adm)); } }; _ed.LostFocus += (s, e) => End();
         }
         void End() { if (_ed == null) return; var e = _ed; _ed = null; Controls.Remove(e); e.Dispose(); Invalidate(); }
     }
@@ -146,7 +146,7 @@ namespace MapNow
     {
         public readonly Fm Fm; public readonly int Side; public readonly FileGrid Grid; readonly TabStrip _tabs; readonly CrumbBar _crumb; readonly Label _stat; readonly TInput _filter; readonly Panel _frow;
         CancellationTokenSource _cts; int _gen; FileSystemWatcher _w; readonly System.Windows.Forms.Timer _wt = new System.Windows.Forms.Timer { Interval = 450 }; string _shown;
-        FmState St => Fm.St; public List<FTab> Tabs => St.Tabs[Side]; public int TabIndex_ => St.Cur[Side]; public FTab Tab => Tabs[Math.Min(TabIndex_, Tabs.Count - 1)]; public string Loc => Tab.Loc; public bool IsActive => St.Active == Side; public Pane Other => Fm.Panes[1 - Side];
+        FmState St => Fm.St; public List<FTab> Tabs => St.Tabs[Side]; public int TabIndex_ => St.Cur[Side]; public FTab Tab => Tabs[Math.Min(TabIndex_, Tabs.Count - 1)]; public string Loc => Tab.Loc; public bool IsActive => St.Active == Side; public Pane Other => Fm.Panes[1 - Side]; public bool Denied { get; private set; }
 
         public Pane(Fm fm, int side)
         {
@@ -180,7 +180,35 @@ namespace MapNow
         public void ResetCols() { Kit.Set(ColKey, null); LoadCols(); Grid.Invalidate(); Other.ReCols(); }
 
         // ── 이동 ──
-        public void GoText(string text) { var x = Vfs.Normalize(text, Loc); if (Vfs.KindOf(x) == Place.Local && IsFile(x)) { Go(Path.GetDirectoryName(x), Path.GetFileName(x)); return; } Go(x); }
+        internal static bool TryQuickShell(string text, string loc, out string kind, out string dir, out string args)
+        {
+            kind = null; dir = null; args = "";
+            var s = (text ?? "").Trim(); if (s.Length == 0) return false;
+            string baseDir = loc != null && loc.StartsWith("find:") ? ExFind.Base(loc) : loc;
+            dir = !string.IsNullOrEmpty(baseDir) && Vfs.KindOf(baseDir) == Place.Local ? baseDir : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var w = s.Split(new[] { ' ' }, 2); string head = w[0].Trim('"').ToLowerInvariant(); args = w.Length > 1 ? w[1].Trim() : "";
+            if (args.Length == 0 && !string.IsNullOrEmpty(dir) && head.IndexOf('.') < 0 && Directory.Exists(Path.Combine(dir, w[0]))) return false;
+            switch (head)
+            {
+                case "cmd": case "cmd.exe": kind = "cmd"; return true;
+                case "powershell": case "powershell.exe": kind = "ps"; return true;
+                case "pwsh": case "pwsh.exe": kind = "pwsh"; return true;
+                case "wt": case "wt.exe": kind = "wt"; return true;
+                default: return false;
+            }
+        }
+        public void GoText(string text, bool admin = false)
+        {
+            if (TryQuickShell(text, Loc, out var kind, out var sdir, out var sargs)) { Fm.OpenTerm(kind, sdir, admin, sargs); return; }
+            var x = Vfs.Normalize(text, Loc);
+            if (Vfs.KindOf(x) == Place.Local && IsFile(x))
+            {
+                if (admin) { Fm.StartAdmin(x); return; }
+                Go(Path.GetDirectoryName(x), Path.GetFileName(x)); return;
+            }
+            Go(x);
+            if (admin && !Kit.IsAdmin && MapNow.Host.Cur != null) MapNow.Host.Cur.RelaunchAdmin(Fm.Ex != null ? Modes.Explorer : Modes.Now, x);
+        }
         /// <summary>파일인지: 대답이 늦는 곳이면 0.3초만 기다리고 폴더로 침 (읽기는 뒤에서 하므로 창은 멈추지 않음)</summary>
         static bool IsFile(string p) { var t = Task.Run(() => File.Exists(p)); return t.Wait(300) && t.Result; }
         public void Go(string loc, string cursor = null, bool hist = true)
@@ -199,7 +227,7 @@ namespace MapNow
         public void Show_(bool keep)
         {
             _cts?.Cancel(); _cts = new CancellationTokenSource(); var ct = _cts.Token; int gen = ++_gen; string loc = Loc; var tab = Tab; keep = keep && _shown == loc; Grid.Size_ = Fm.Ex != null ? tab.Size > 0 ? tab.Size : 112 : 0; bool home = Fm.Ex != null && loc == "pc:"; Grid.AsIs = home; Grid.View = home ? HomeView : tab.View; Grid.SortBy = tab.SortBy; Grid.Desc = tab.Desc; Grid.GroupId = tab.Group;
-            if (!keep) { LoadCols(); if (_filter.Text != tab.Filter) _filter.Text = tab.Filter; _frow.Visible = tab.Filter.Length > 0; } _tabs.Invalidate(); _crumb.Invalidate(); if (tab.Cache != null) { var ch = tab.Cache; tab.Cache = null; _shown = loc; Rows_(); Grid.Back(ch); keep = true; Watch(loc); } if (IsActive) Fm.LocChanged();
+            if (!keep) { LoadCols(); if (_filter.Text != tab.Filter) _filter.Text = tab.Filter; _frow.Visible = tab.Filter.Length > 0; } _tabs.Invalidate(); _crumb.Invalidate(); if (tab.Cache != null) { var ch = tab.Cache; tab.Cache = null; Denied = false; _shown = loc; Rows_(); Grid.Back(ch); keep = true; Watch(loc); } if (IsActive) Fm.LocChanged();
             var slow = new System.Windows.Forms.Timer { Interval = 220 }; slow.Tick += (s, e) => { slow.Dispose(); if (gen == _gen && !IsDisposed) _stat.Text = "⏳ " + I18n.T("읽는 중…"); }; slow.Start();
             string sb = tab.SortBy; bool ds = tab.Desc, asis = Grid.AsIs, df = Kit.GetBool("fm.dirsfirst", true); var gr = Grouping.Of(tab.Group); Lag.M("go");
             Task.Run(() =>
@@ -213,16 +241,19 @@ namespace MapNow
         }
         long _free = -1; void Loaded(string loc, List<VItem> l, Exception err, bool keep, string near = null, bool sorted = false)
         {
+            bool denied = false;
             if (err != null)
             {
                 if (err is OperationCanceledException) err = new IOException(I18n.T("취소했습니다"));
                 if (_shown != null && near != null && near != loc) { Tab.Loc = near; Show_(false); return; }
-                Grid.Empty = err is UnauthorizedAccessException || Native.Code(err) == 5 ? I18n.T("열 수 있는 권한이 없습니다. (관리자로 다시 열기: 명령 '관리자로 다시 켜기')") : err.Message; l = new List<VItem>(); OpLog.Add(loc + " — " + err.Message, true);
+                denied = err is UnauthorizedAccessException || Native.Code(err) == 5;
+                Grid.Empty = denied ? I18n.T("열 수 있는 권한이 없습니다. (관리자로 다시 열기: 명령 '관리자로 다시 켜기')") : err.Message; l = new List<VItem>(); OpLog.Add(loc + " — " + err.Message, true);
             }
             else Grid.Empty = "비어 있습니다";
+            bool deniedCh = Denied != denied; Denied = denied;
             Rows_();
             var up = Fm.Ex != null ? null : Vfs.Parent(loc); if (up != null) l.Insert(0, new VItem { Name = "..", Path = up, Dir = true, Up = true }); _shown = loc; Grid.Tint = Fm.TintFor(this); { var pk = Vfs.KindOf(loc); Grid.HeadText = pk == Place.Bin ? c => c.Id == "extra" ? "원래 있던 곳" : c.Id == "time" ? "지운 날짜" : c.Title : pk == Place.Set || pk == Place.Lib ? c => c.Id == "extra" ? "폴더" : c.Title : pk == Place.Recent ? c => c.Id == "extra" ? "폴더" : c.Id == "accessed" ? "연 때" : c.Title : (Func<GCol, string>)null; } Grid.Active = IsActive;
-            Grid.Extra = Grid.Extra; if (Grid.Filter != Tab.Filter) Grid.Filter = Tab.Filter; Lag.M("listed"); Grid.SetItems(l, keep ? null : Tab.Cursor, keep, sorted); if (App.Test.Length > 0) { Grid.Update(); Lag.M("rows"); } Tab.Cursor = Grid.Current?.Name; Watch(loc); Stat(); if (IsActive) Fm.CursorChanged(); if (Fm.Ex != null) { Fm.CmpSoon(); Fm.Fresh_(this); }
+            Grid.Extra = Grid.Extra; if (Grid.Filter != Tab.Filter) Grid.Filter = Tab.Filter; Lag.M("listed"); Grid.SetItems(l, keep ? null : Tab.Cursor, keep, sorted); if (App.Test.Length > 0) { Grid.Update(); Lag.M("rows"); } Tab.Cursor = Grid.Current?.Name; Watch(loc); Stat(); if (IsActive) { if (deniedCh) Fm.Chrome_(); Fm.CursorChanged(); } if (Fm.Ex != null) { Fm.CmpSoon(); Fm.Fresh_(this); }
             if (Kit.GetBool("fm.autosize", false) && Vfs.KindOf(loc) == Place.Local) Measure(l.Where(v => v.Dir && !v.Up && !v.Link && v.Size < 0));
         }
         void Rows_() { bool hid = Fm.ShowHidden, sys = Fm.ShowSystem; Grid.Extra = v => (hid || !v.Hidden) && (sys || (v.Attr & Native.A_SYSTEM) == 0 || !v.Hidden); Grid.DirsFirst = Kit.GetBool("fm.dirsfirst", true); }

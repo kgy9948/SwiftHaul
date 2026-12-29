@@ -137,11 +137,11 @@ namespace MapNow
             [Keys.Control | Keys.T] = "tab.new", [Keys.Control | Keys.W] = "tab.close", [Keys.Control | Keys.F4] = "tab.close", [Keys.Control | Keys.Shift | Keys.T] = "tab.reopen", [Keys.Control | Keys.Tab] = "tab.next", [Keys.Control | Keys.Shift | Keys.Tab] = "tab.prev", [Keys.Control | Keys.PageDown] = "tab.next", [Keys.Control | Keys.PageUp] = "tab.prev", [Keys.Control | Keys.N] = "ex.newwin", [Keys.Control | Keys.Shift | Keys.K] = "tab.dup",
             [Keys.Control | Keys.Shift | Keys.N] = "file.mkdir", [Keys.Control | Keys.L] = "nav.goto", [Keys.Alt | Keys.D] = "nav.goto", [Keys.F4] = "nav.goto", [Keys.Control | Keys.F] = "ex.search", [Keys.Control | Keys.E] = "ex.search", [Keys.F3] = "ex.search", [Keys.F5] = "nav.refresh", [Keys.Control | Keys.R] = "nav.refresh", [Keys.Alt | Keys.P] = "view.preview", [Keys.Alt | Keys.Up] = "nav.up", [Keys.Back] = "nav.back", [Keys.BrowserBack] = "nav.back", [Keys.BrowserForward] = "nav.forward", [Keys.Control | Keys.D] = "file.delete", [Keys.F11] = "ex.full",
             [Keys.Control | Keys.Shift | Keys.D1] = "ex.v1", [Keys.Control | Keys.Shift | Keys.D2] = "ex.v2", [Keys.Control | Keys.Shift | Keys.D3] = "ex.v3", [Keys.Control | Keys.Shift | Keys.D4] = "ex.v4", [Keys.Control | Keys.Shift | Keys.D5] = "view.brief", [Keys.Control | Keys.Shift | Keys.D6] = "view.details", [Keys.Control | Keys.Shift | Keys.D7] = "ex.v7", [Keys.Control | Keys.Shift | Keys.D8] = "ex.v8",
-            [Keys.Control | Keys.Oem5] = "ex.split", [Keys.Control | Keys.Shift | Keys.Oem5] = "ex.splitdown", [Keys.F6] = "ex.other", [Keys.Control | Keys.F5] = "ex.tocopy", [Keys.Control | Keys.F6] = "ex.tomove", [Keys.F8] = "", [Keys.F7] = "", [Keys.F9] = "", [Keys.Control | Keys.U] = "", [Keys.Control | Keys.Up] = "nav.newtab", [Keys.Control | Keys.Enter] = "nav.newtab",
+            [Keys.Control | Keys.Oem5] = "ex.split", [Keys.Control | Keys.Shift | Keys.Oem5] = "ex.splitdown", [Keys.F6] = "ex.other", [Keys.Control | Keys.F5] = "ex.tocopy", [Keys.Control | Keys.F6] = "ex.tomove", [Keys.F8] = "", [Keys.F7] = "", [Keys.F9] = "", [Keys.Control | Keys.U] = "", [Keys.Control | Keys.Up] = "nav.newtab", [Keys.Control | Keys.Enter] = "nav.newtab", [Keys.Control | Keys.Shift | Keys.Enter] = "ex.runadmin",
         };
         static readonly Dictionary<string, string> Texts = Map.Where(x => x.Value.Length > 0).GroupBy(x => x.Value).ToDictionary(g => g.Key, g => Cmds.Pretty(Cmds.Text(g.First().Key)).Replace("Oem5", "\\")); static readonly HashSet<string> Freed = new HashSet<string>(Map.Keys.Select(k => Cmds.ByKey(k)).Where(x => x != null));
         /// <summary>메뉴에 보일 단축키: 여기서 다른 일을 하는 키는 보이지 않음</summary>
-        public static string KeyOf(string id) => Texts.TryGetValue(id, out var k) ? k : Freed.Contains(id) ? "" : Cmds.KeyText(id);
+        public static string KeyOf(string id) { if (id == "file.runadmin") id = "ex.runadmin"; return Texts.TryGetValue(id, out var k) ? k : Freed.Contains(id) ? "" : Cmds.KeyText(id); }
         public bool Key(Keys k)
         {
             Control c = Host.ActiveControl; while (c is ContainerControl cc && cc.ActiveControl != null) c = cc.ActiveControl; bool text = c is TextBoxBase; if ((k & Keys.Modifiers) == Keys.Control && (k & Keys.KeyCode) >= Keys.D1 && (k & Keys.KeyCode) <= Keys.D9) { int n = (k & Keys.KeyCode) - Keys.D1; Select(n == 8 ? W.Tabs.Count - 1 : n); return true; }
@@ -158,6 +158,14 @@ namespace MapNow
                 case "ex.split": if (Now.St.Dual && !Now.St.Stacked) Join(); else Split(false); return true; case "ex.splitdown": if (Now.St.Dual && Now.St.Stacked) Join(); else Split(true); return true;
                 case "ex.newwin": MapNow.Host.Cur?.NewWindow(Now.Loc); return true;
                 case "ex.full": Host.WindowState = Host.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; return true;
+                case "ex.runadmin":
+                {
+                    var v = F.Act.Grid.Current;
+                    if (v != null && !v.Up && !v.Dir) { if (Vfs.KindOf(v.Path) == Place.Local) Fm.StartAdmin(v.Path); else F.Fetched(v, p => Fm.StartAdmin(p)); return true; }
+                    var td = v != null && !v.Up && v.Dir && Vfs.KindOf(v.Path) == Place.Local ? v.Path : Fm.HereDir(F);
+                    if (td != null) Fm.OpenTerm("ps", td, true);
+                    return true;
+                }
             }
             return false;
         }
@@ -173,7 +181,7 @@ namespace MapNow
         public ExWindow(ExWin w)
         {
             T.DpiScale = T.FormScale(this); Text = Modes.Explorer.Name; try { Icon = Modes.IconOf(Modes.Explorer) ?? Icon.ExtractAssociatedIcon(Kit.ExePath); } catch { } KeyPreview = true; AllowDrop = true; MinimumSize = new Size(T.Dpi(420), T.Dpi(320)); StartPosition = FormStartPosition.Manual; var b = w.Bounds; if (b.Width < 200 || !Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(Rectangle.Inflate(b, -40, -20)))) { var wa = Screen.FromPoint(Cursor.Position).WorkingArea; b = new Rectangle(wa.X + 60, wa.Y + 60, Math.Min(T.Dpi(1100), wa.Width - 120), Math.Min(T.Dpi(720), wa.Height - 120)); } Bounds = b; if (w.Max) WindowState = FormWindowState.Maximized;
-            X = new Explorer(this, w) { Dock = DockStyle.Fill }; Controls.Add(X); _ic = null; Controls.Add(X.Strip); X.Strip.BringToFront(); X.OnTitle(() => { Text = X.Now.Title + " — " + Modes.Explorer.Name; }); Text = X.Now.Title + " — " + Modes.Explorer.Name; Place(); All.Add(this); HandleCreated += (s, e) => Modes.Identify(this, Modes.Explorer);
+            X = new Explorer(this, w) { Dock = DockStyle.Fill }; Controls.Add(X); _ic = null; Controls.Add(X.Strip); X.Strip.BringToFront(); X.OnTitle(() => { Text = X.Now.Title + " — " + Modes.Explorer.Name + MainForm.AdminTag; }); Text = X.Now.Title + " — " + Modes.Explorer.Name + MainForm.AdminTag; Place(); All.Add(this); HandleCreated += (s, e) => Modes.Identify(this, Modes.Explorer);
         }
         sealed class TitleIcon { }
         void Place() { if (X?.Strip == null) return; int x = T.Dpi(36); X.Strip.SetBounds(x, 0, Math.Max(T.Dpi(80), ClientSize.Width - T.Dpi(142) - x), TitleH - 1); }

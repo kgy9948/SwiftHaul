@@ -27,6 +27,9 @@ namespace MapNow
             };
             if (AutoStart.Handle(args, out int ac)) return ac;
             if (Updater.HandleApplyUpdate(args)) return 0;
+            args = StripRelaunch(args, out int waitPid);
+            if (waitPid > 0 && waitPid != System.Diagnostics.Process.GetCurrentProcess().Id)
+                try { using (var p = System.Diagnostics.Process.GetProcessById(waitPid)) p.WaitForExit(5000); } catch { }
             if (args.Length >= 2 && args[0] == "--shot-setup") { SetupWizard.Shot(args); return 0; }
             if (args.Length >= 2 && args[0] == "--shot") { DevShot.Run(args, () => { MainForm.Demo(); return new MainForm(null); }); return 0; }
             if (args.Length > 0 && args[0] == "--preview-host") return PreviewHost.Run(args);
@@ -60,6 +63,18 @@ namespace MapNow
 
         /// <summary>명령 줄의 글. "C:\" 처럼 역빗금으로 끝나는 따옴표는 뒤에 따옴표가 남아 옴</summary>
         internal static string Text(IEnumerable<string> a) { var s = string.Join(" ", a.Where(x => !x.StartsWith("--"))); return s.EndsWith("\"") ? s.TrimEnd('"') + "\\" : s; }
+        /// <summary>--relaunch &lt;PID&gt; 인자를 분리해 이전 프로세스 종료 대기에 씀</summary>
+        internal static string[] StripRelaunch(string[] args, out int pid)
+        {
+            pid = 0; if (args == null || args.Length == 0 || Array.IndexOf(args, "--relaunch") < 0) return args ?? new string[0];
+            var l = new List<string>(args.Length);
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--relaunch" && i + 1 < args.Length && int.TryParse(args[i + 1], out int p) && p > 0) { pid = p; i++; continue; }
+                l.Add(args[i]);
+            }
+            return l.ToArray();
+        }
 
         static void Gui()
         {
@@ -190,7 +205,8 @@ namespace MapNow
                 ("devices", "USB · SD 카드와 휴대폰 · 기기(MTP) 목록 — 휴대폰은 mtp:기기\\저장소\\폴더 로 씀"),
                 ("disk <경로>...", "디스크 종류 · 물리 디스크 번호 · 자동으로 고를 설정 보기"),
                 (FindCli.Help[0], FindCli.Help[1]), (FindCli.Help[2], FindCli.Help[3]), (FindCli.Help[4], FindCli.Help[5]), (FindCli.Help[6], FindCli.Help[7]), (FindCli.Help[8], FindCli.Help[9]), (FindCli.Help[10], FindCli.Help[11]), (FindCli.Help[12], FindCli.Help[13]),
-                ("start search [찾기 말] | mv | command | bar", "그 모드로 열기 (bar = 찾기 막대)"),
+                ("start search [찾기 말] | mv | command | explore | bar", "그 모드로 열기 (bar = 찾기 막대)"),
+                ("explore [폴더]", "탐색기 화면(SwiftExplorer)을 그 폴더로 열기"),
                 ("open <폴더> [반대쪽 폴더]", "파일 화면(두 창)을 그 폴더로 열기"),
                 ("shell on|off|status", "탐색기 오른쪽 클릭 · 보내기 · 오른쪽 끌기 메뉴"),
                 ("version", "버전") })

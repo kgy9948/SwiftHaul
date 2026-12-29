@@ -97,5 +97,51 @@ namespace MapNow
         {
             Eq("Windows 드라이브", DriveX.NoFormat(Path.GetPathRoot(Environment.SystemDirectory)) != null, true); Eq("앱이 있는 드라이브", DriveX.NoFormat(Path.GetPathRoot(Kit.ExePath)) != null, true); Eq("네트워크", DriveX.NoFormat(@"\\server\x") != null, true); string q = "Q:\\"; if (!Directory.Exists(q)) { Eq("다른 드라이브", DriveX.NoFormat(q) ?? "됨", "됨"); var j = new Job(new JobSpec { Title = "시험", Sources = { q + "a" }, Dest = R }) { State = JobState.Paused }; lock (Jobs.All) Jobs.All.Add(j); try { Eq("작업이 쓰는 드라이브", DriveX.NoFormat(q) != null && DriveX.Working("q:") != null, true); } finally { lock (Jobs.All) Jobs.All.Remove(j); } }
         }
+        static void T_SafeBugs()
+        {
+            // 1. 원본 자체가 정션일 때 가리키는 폴더(또는 그 하위)로 복사 차단
+            string d = Dir_("버그검증"), real = d + @"\진짜", jn = d + @"\연결"; F_(real + @"\a.txt", "1"); Directory.CreateDirectory(real + @"\하위"); Eq("정션 준비", Junction(jn, real), true);
+            var j1 = Run_(new JobSpec { Sources = { jn }, Dest = real }); Eq("정션 원본 → 대상 자체 차단", j1.State + "" + Directory.Exists(real + @"\연결"), "FailedFalse");
+            var j2 = Run_(new JobSpec { Sources = { jn }, Dest = real + @"\하위" }); Eq("정션 원본 → 대상 하위 차단", j2.State + "" + Directory.Exists(real + @"\하위\연결"), "FailedFalse");
+            Engine.DeleteTree(jn);
+
+            // 2. 파일 복사 시 대상에 같은 이름의 폴더(읽기 전용 · 숨김)가 있을 때 속성 보존 및 명확한 오류
+            string sf = d + @"\파일쪽\충돌", ef = d + @"\빈쪽\충돌", dd = d + @"\대상쪽\충돌"; F_(sf, "내용"); F_(ef, ""); Directory.CreateDirectory(dd);
+            var keepAttr = FileAttributes.Directory | FileAttributes.ReadOnly | FileAttributes.Hidden; File.SetAttributes(dd, keepAttr);
+            try
+            {
+                var j3 = Run_(new JobSpec { Sources = { sf }, Dest = d + @"\대상쪽", Conflict = Conflict.Overwrite });
+                Eq("폴더 위 파일 덮어쓰기 차단", j3.State + "/" + j3.Failed.Count + "/" + Directory.Exists(dd), "Failed/1/True");
+                Eq("대상 폴더 속성 보존", (File.GetAttributes(dd) & keepAttr) == keepAttr, true);
+                var j4 = Run_(new JobSpec { Sources = { ef }, Dest = d + @"\대상쪽", Conflict = Conflict.Changed });
+                Eq("0바이트 파일도 폴더와 같다고 보지 않음", j4.State + "/" + j4.Failed.Count, "Failed/1");
+            }
+            finally { File.SetAttributes(dd, FileAttributes.Directory); }
+
+            // 3. CopySmall 중간 잠금 실패 및 재시도 시 진행 바이트 누수 없음 (DoneBytes == TotalBytes, Work == WorkTotal)
+            string sm = d + @"\작은잠금.bin", toSm = d + @"\잠금대상"; Directory.CreateDirectory(toSm); File.WriteAllBytes(sm, new byte[2 << 20]);
+            using (var fs = new FileStream(sm, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                fs.Lock(1500 * 1024, 64 * 1024);
+                var j5 = Run_(new JobSpec { Sources = { sm }, Dest = toSm, Retries = 1, Verify = true });
+                Eq("작은 파일 중간 실패 진행률 정확", j5.State + "/" + j5.CopiedBytes + "/" + (j5.DoneBytes == j5.TotalBytes) + "/" + (j5.Work == j5.WorkTotal), "Failed/0/True/True");
+            }
+
+            // 4. Taken 이 켜진 상태에서 그새 외부 파일이 생겨 ExistsException 재시도 시 자기 잠금 없이 충돌 규칙(Skip) 준수
+            string sA = d + @"\겹침A\x.txt", toEx = d + @"\겹침대상"; F_(sA, "새것"); F_(toEx + @"\x.txt", "있던것");
+            var sp = new JobSpec { Sources = { sA }, Dest = toEx, Conflict = Conflict.Skip }; var jobEx = new Job(sp);
+            var ctxT = typeof(Engine).GetNestedType("Ctx", System.Reflection.BindingFlags.NonPublic);
+            var ctx = Activator.CreateInstance(ctxT);
+            ctxT.GetField("Job").SetValue(ctx, jobEx); ctxT.GetField("S").SetValue(ctx, sp); ctxT.GetField("T").SetValue(ctx, Engine.Tune(sp));
+            ctxT.GetField("Taken").SetValue(ctx, new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase));
+            var buf = Native.Alloc(65536);
+            try
+            {
+                var fi = new FileItem { Src = sA, Dst = toEx + @"\x.txt", Size = new FileInfo(sA).Length, Fresh = true };
+                typeof(Engine).GetMethod("Process", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { ctx, fi, buf, null, false });
+                Eq("ExistsException 재시도 시 Skip 규칙 유지", jobEx.SkippedFiles + "/" + Txt_(toEx + @"\x.txt") + "/" + File.Exists(toEx + @"\x (2).txt"), "1/있던것/False");
+            }
+            finally { Native.Free(buf); }
+        }
     }
 }

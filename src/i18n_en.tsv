@@ -1781,3 +1781,21 @@ Win+E 를 누르면 SwiftHaul 로	Use SwiftHaul for Win+E
 파랑 = 한쪽에만 · 초록 = 더 새것 · 노랑 = 더 옛것 · 빨강 = 내용이 다름. 이 폴더의 파일만 봅니다 (하위 폴더는 '맞추기' 로)	Blue = on one side only · green = newer · yellow = older · red = different content. Files in this folder only (use Sync for subfolders)
 다른 것 고르기	Select differences
 비교 끄기	Stop comparing
+같은 이름의 폴더가 있어 파일을 놓을 수 없음	A folder with this name is in the way of a file
+start search [찾기 말] | mv | command | explore | bar	start search [words] | mv | command | explore | bar
+explore [폴더]	explore [folder]
+탐색기 화면(SwiftExplorer)을 그 폴더로 열기	Open the explorer view (SwiftExplorer) in that folder
+관리자	Administrator
+관리자 권한으로 실행 중	Running as administrator
+붙여넣고 이동	Paste and go
+여기서 명령 프롬프트 열기 (관리자)	Open Command Prompt here (administrator)
+여기서 Windows 터미널 열기	Open Windows Terminal here
+여기서 Windows 터미널 열기 (관리자)	Open Windows Terminal here (administrator)
+터미널에서 열기	Open in terminal
+PowerShell	PowerShell
+PowerShell (관리자)	PowerShell (administrator)
+명령 프롬프트	Command Prompt
+명령 프롬프트 (관리자)	Command Prompt (administrator)
+Windows 터미널	Windows Terminal
+Windows 터미널 (관리자)	Windows Terminal (administrator)
+{E} 에서 보기	Show in {E}

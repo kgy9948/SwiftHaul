@@ -152,6 +152,27 @@ namespace MapNow
             _exit = true; if (Main != null && !Main.IsDisposed) { Main.Close(); if (Main != null && !Main.IsDisposed) { _exit = false; return; } return; }
             if (Updater.Pending != null && Updater.AutoInstall) Updater.ApplyPending(false); Close();
         }
+        /// <summary>열린 탭 · 창을 그대로 저장하고 관리자 권한으로 다시 켬</summary>
+        public bool RelaunchAdmin(Mode mode = null, string loc = null)
+        {
+            if (Kit.IsAdmin) return false;
+            if (Jobs.Active.Any() || UndoLog.Busy) throw new IOException(I18n.T("작업이 끝난 뒤에 다시 켜 주세요."));
+            FmState.Main.Save();
+            foreach (var x in ExStore.Live.ToList()) x.F.Leave();
+            foreach (var x in ExWindow.All.ToList()) { x.X.W.Max = x.WindowState == FormWindowState.Maximized; var b = x.WindowState == FormWindowState.Normal ? x.Bounds : x.RestoreBounds; if (b.Width > 200) x.X.W.Bounds = b; }
+            ExStore.Flush();
+            var m = mode ?? Modes.Now ?? Modes.Explorer;
+            string arg = "--relaunch " + Process.GetCurrentProcess().Id + " " + m.Arg;
+            if (m == Modes.Explorer && !ExStore.Keep && !string.IsNullOrEmpty(loc)) arg += " " + Kit.Quote(loc);
+            if (!Kit.RelaunchElevated(arg)) return false;
+            _exit = true; Kit.Relaunching = true;
+            foreach (var x in ExWindow.All.ToList()) { x.Swap = true; x.Close(); }
+            if (_win != null) { _win.Real = true; _win.Close(); }
+            _bar?.Close();
+            if (Main != null && !Main.IsDisposed) Main.Close();
+            Close();
+            return true;
+        }
         bool _shut; void Shut() { if (_shut) return; _shut = true; try { ExStore.Flush(); WarmStop(); _hot?.Clear(); _hotx?.Clear(); if (_evh != IntPtr.Zero) UnhookWinEvent(_evh); _tray?.Dispose(); _tray = null; Hub.I?.Stop(); RunLog.Save(); } catch (Exception ex) { Kit.Log("끝내기: " + ex.Message); } }
         protected override void OnFormClosed(FormClosedEventArgs e) { Shut(); base.OnFormClosed(e); }
     }

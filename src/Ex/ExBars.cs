@@ -15,7 +15,8 @@ namespace MapNow
     /// <summary>"find:폴더|말" = 그 폴더 아래에서 이름으로 찾은 목록. 색인에 있는 폴더면 색인으로 바로, 아니면 폴더를 훑어서</summary>
     static class ExFind
     {
-        public const int Max = 20000; public static string Of(string dir, string text) => "find:" + dir + "|" + text; static int Bar(string loc) => loc.IndexOf('|', dirEnd(loc)); static int dirEnd(string loc) => loc.StartsWith("find:arc:") ? loc.IndexOf('|') + 1 : 5;
+        public const int Max = 20000; public static string Of(string dir, string text) => "find:" + dir + "|" + text; static int Bar(string loc) => loc.IndexOf('|', dirEnd(loc));
+        static int dirEnd(string loc) { if (!loc.StartsWith("find:arc:") && !loc.StartsWith("find:net:")) return 5; int i = loc.IndexOf('|', 5); return i < 0 ? loc.Length : i + 1; }
         public static string Base(string loc) { int i = Bar(loc); return i < 0 ? loc.Substring(5) : loc.Substring(5, i - 5); } public static string Text(string loc) { int i = Bar(loc); return i < 0 ? "" : loc.Substring(i + 1); }
         public static List<VItem> List(string loc, CancellationToken ct)
         {
@@ -23,7 +24,8 @@ namespace MapNow
             {
                 try
                 {
-                    var res = Search.Run(x, Query.Parse((all ? "" : "under:\"" + dir.TrimEnd('\\') + (dir.TrimEnd('\\').EndsWith(":") ? "\\" : "") + "\" ") + q, new QOpt()), "name", false, true, ct, RunLog.I); x.Lock.EnterReadLock(); try { if (res.Epoch == x.Epoch) foreach (int e in res.Ids) { if (r.Count >= Max) break; if (x.IsDead(e)) continue; bool d = x.IsDir(e); r.Add(new VItem { Name = x.Name(e), Path = x.FullPath(e), Dir = d, Attr = x.Attr(e), Size = d ? -1 : x.Size(e), Time = Index.Time(x.Written(e)), Created = Index.Time(x.Created(e)), Extra = x.Folder(e) }); } } finally { x.Lock.ExitReadLock(); } return r;
+                    string flt = all ? null : "under:\"" + dir.TrimEnd('\\') + (dir.TrimEnd('\\').EndsWith(":") ? "\\" : "") + "\"";
+                    var res = Search.Run(x, Query.Parse(q, new QOpt(), flt), "name", false, true, ct, RunLog.I); x.Lock.EnterReadLock(); try { if (res.Epoch == x.Epoch) foreach (int e in res.Ids) { if (r.Count >= Max) break; if (x.IsDead(e)) continue; bool d = x.IsDir(e); r.Add(new VItem { Name = x.Name(e), Path = x.FullPath(e), Dir = d, Attr = x.Attr(e), Size = d ? -1 : x.Size(e), Time = Index.Time(x.Written(e)), Created = Index.Time(x.Created(e)), Extra = x.Folder(e) }); } } finally { x.Lock.ExitReadLock(); } return r;
                 }
                 catch (QueryError ex) { throw new IOException(I18n.T(ex.Message)); }
             }
@@ -90,9 +92,12 @@ namespace MapNow
         {
             var sep = new Chips.Chip { Sep = true }; Chips.Chip C(string id, string ic, string tx, bool on = true, bool lit = false) { var c = Cmds.Find(id); var k = Explorer.KeyOf(id); return new Chips.Chip { Id = id, Icon = ic, Text = tx, Dim = !on, On = lit, Tip = I18n.T(c?.Title ?? "") + (k.Length > 0 ? "  (" + k + ")" : "") }; } var tg = Act.Grid.Targets(); var pl = Vfs.KindOf(Act.Loc); bool wr = Vfs.Writable(Act.Loc), any = tg.Count > 0 && pl != Place.Home;
             var l = new List<Chips.Chip> { C("file.newmenu", "\uE710", "새로 만들기", wr), sep, C("clip.cut", "\uE8C6", null, any), C("clip.copy", "\uE8C8", null, any), C("clip.paste", "\uE77F", null, wr), C("file.rename", "\uE8AC", null, any), C("file.delete", "\uE74D", null, any), C("edit.undo", "\uE7A7", null, UndoLog.Next != null), sep, C("sort.menu", "\uE8CB", "정렬"), C("view.menu", "\uE8FD", "보기"), C("ex.split", "\uE89A", null, true, St.Dual), C("view.preview", "\uE8FF", null, true, St.Dock == 1), C("app.menu", "\uE712", null) };
-            if (any) { l.Add(sep); bool all(Func<VItem, bool> f) => tg.All(v => !v.Dir && f(v)); if (St.Dual) { l.Add(C("ex.tocopy", St.Stacked == (St.Active == 0) && St.Stacked ? "\uE74B" : St.Stacked ? "\uE74A" : St.Active == 0 ? "\uE72A" : "\uE72B", "복사")); l.Add(C("ex.tomove", "\uE8DE", "이동")); } if (pl == Place.Bin) l.Add(C("bin.restore", "\uE7A7", "되살리기")); else if (all(v => ZipNow.Archive.OpenExts.Contains("." + v.Ext))) l.Add(C("arc.unpack", "\uE8B7", "압축 풀기")); else if (pl == Place.Local) l.Add(C("arc.pack", "\uE7B8", "압축하기")); if (all(Pic.Is)) l.Add(C("pic.right", "\uE7AD", "돌리기")); if (tg.Count > 1 && pl == Place.Local) l.Add(C("name.multi", "\uE8AC", "이름 여러 개 바꾸기")); }
+            if (Act.Denied && !Kit.IsAdmin) { l.Insert(0, sep); l.Insert(0, new Chips.Chip { Id = "app.admin", Icon = "\uE7EF", Text = "관리자로 다시 켜기", Strong = true, Tip = I18n.T(Cmds.Find("app.admin")?.Title ?? "") }); }
+            if (any) { l.Add(sep); bool all(Func<VItem, bool> f) => tg.All(v => !v.Dir && f(v)); if (tg.Count == 1 && CanRunAdmin(tg[0])) l.Add(C("file.runadmin", "\uE7EF", "관리자로 실행")); if (St.Dual) { l.Add(C("ex.tocopy", St.Stacked == (St.Active == 0) && St.Stacked ? "\uE74B" : St.Stacked ? "\uE74A" : St.Active == 0 ? "\uE72A" : "\uE72B", "복사")); l.Add(C("ex.tomove", "\uE8DE", "이동")); } if (pl == Place.Bin) l.Add(C("bin.restore", "\uE7A7", "되살리기")); else if (all(v => ZipNow.Archive.OpenExts.Contains("." + v.Ext))) l.Add(C("arc.unpack", "\uE8B7", "압축 풀기")); else if (pl == Place.Local) l.Add(C("arc.pack", "\uE7B8", "압축하기")); if (all(Pic.Is)) l.Add(C("pic.right", "\uE7AD", "돌리기")); if (tg.Count > 1 && pl == Place.Local) l.Add(C("name.multi", "\uE8AC", "이름 여러 개 바꾸기")); }
             if (St.Dual) { if (!any) l.Add(sep); l.Add(C("cmp.live", "\uE8F1", "비교", true, St.Cmp)); }
-            if (pl == Place.Bin) l.Add(C("bin.empty", "\uE74D", "비우기")); if (pl == Place.Set) l.Add(C("set.remove", "\uE738", "목록에서 빼기")); _bar.Set(l); _nav.Now_();
+            if (pl == Place.Bin) l.Add(C("bin.empty", "\uE74D", "비우기")); if (pl == Place.Set) l.Add(C("set.remove", "\uE738", "목록에서 빼기"));
+            if (Kit.IsAdmin) { l.Add(sep); l.Add(new Chips.Chip { Id = "", Icon = "\uE7EF", Text = "관리자", On = true, Tip = "관리자 권한으로 실행 중" }); }
+            _bar.Set(l); _nav.Now_();
         }
         /// <summary>SwiftExplorer 에서 다르게 하는 명령</summary>
         bool ExRun(string id)

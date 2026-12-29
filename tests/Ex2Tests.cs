@@ -71,5 +71,96 @@ namespace MapNow
             }
             finally { FmState.Hold = false; ExStore.Closed.Clear(); }
         }
+        static void T_Ex2AdminAndFixes()
+        {
+            // 1. --relaunch <pid> 인자 분리
+            var rest = Program.StripRelaunch(new[] { "--relaunch", "4242", "--explore", @"C:\폴더" }, out int rpid);
+            Eq("재시작 PID 분리", rpid + "|" + string.Join(",", rest), @"4242|--explore,C:\폴더");
+            var rest0 = Program.StripRelaunch(new[] { "--explore" }, out int rpid0);
+            Eq("재시작 인자 없음", rpid0 + "|" + string.Join(",", rest0), "0|--explore");
+
+            // 2. 관리자 실행 판별 및 호스트 프로그램 해석 (가상 폴더에서도 파일 부모 폴더를 작업 폴더로)
+            string d = Dir_("관리자실행");
+            foreach (var n in new[] { "app.exe", "run.ps1", "pkg.msi", "patch.msp", "cfg.reg", "job.vbs", "note.txt" }) F_(d + @"\" + n, "x");
+            Directory.CreateDirectory(d + @"\하위");
+            Links.Create(0, d + @"\ps바로가기.lnk", d + @"\run.ps1");
+            Links.Create(0, d + @"\글바로가기.lnk", d + @"\note.txt");
+            Links.Create(0, d + @"\폴더바로가기.lnk", d + @"\하위");
+            Eq("관리자 실행 가능 파일 판별",
+                string.Join(",", new[] { "app.exe", "run.ps1", "pkg.msi", "cfg.reg", "job.vbs", "ps바로가기.lnk", "note.txt", "글바로가기.lnk", "폴더바로가기.lnk" }.Select(n => Fm.CanRunAdmin(It(d + @"\" + n)))),
+                "True,True,True,True,True,True,False,False,False");
+            var rExe = Fm.ResolveRunAdmin(d + @"\app.exe");
+            Eq("exe 관리자 해석", rExe.file + "|" + rExe.dir, d + @"\app.exe|" + d);
+            var rPs1 = Fm.ResolveRunAdmin(d + @"\run.ps1");
+            Eq("ps1 관리자 해석", Path.GetFileName(rPs1.file).ToLowerInvariant() + "|" + rPs1.args.Contains("-ExecutionPolicy Bypass -File") + "|" + rPs1.dir, "powershell.exe|True|" + d);
+            var rMsi = Fm.ResolveRunAdmin(d + @"\pkg.msi");
+            Eq("msi 관리자 해석", Path.GetFileName(rMsi.file).ToLowerInvariant() + "|" + rMsi.args.StartsWith("/i ") + "|" + rMsi.dir, "msiexec.exe|True|" + d);
+            var rMsp = Fm.ResolveRunAdmin(d + @"\patch.msp");
+            Eq("msp 관리자 해석", Path.GetFileName(rMsp.file).ToLowerInvariant() + "|" + rMsp.args.StartsWith("/p ") + "|" + rMsp.dir, "msiexec.exe|True|" + d);
+            var rReg = Fm.ResolveRunAdmin(d + @"\cfg.reg");
+            Eq("reg 관리자 해석", Path.GetFileName(rReg.file).ToLowerInvariant() + "|" + rReg.dir, "regedit.exe|" + d);
+            var rVbs = Fm.ResolveRunAdmin(d + @"\job.vbs");
+            Eq("vbs 관리자 해석", Path.GetFileName(rVbs.file).ToLowerInvariant() + "|" + rVbs.dir, "wscript.exe|" + d);
+            var rLnk = Fm.ResolveRunAdmin(d + @"\ps바로가기.lnk");
+            Eq("ps1 바로 가기 관리자 해석", Path.GetFileName(rLnk.file).ToLowerInvariant() + "|" + rLnk.dir, "powershell.exe|" + d);
+
+            // 3. 터미널(일반 · 관리자) 및 주소 표시줄 빠른 셸 해석
+            var tCmd = Fm.ResolveTerm("cmd", @"C:\가 나\", true);
+            Eq("관리자 CMD 폴더 고정", Path.GetFileName(tCmd.file).ToLowerInvariant() + "|" + tCmd.args + "|" + tCmd.admin, @"cmd.exe|/d /k cd /d ""C:\가 나""|True");
+            var tRoot = Fm.ResolveTerm("cmd", @"C:\", true);
+            Eq("관리자 CMD 루트 드라이브", tRoot.args, @"/d /k cd /d C:\");
+            var tPs = Fm.ResolveTerm("ps", @"C:\O'Brien\", true);
+            Eq("관리자 PS 작은따옴표 이스케이프", tPs.args.Contains(@"'C:\O''Brien'"), true);
+            var tWt = Fm.ResolveTerm("wt", @"C:\가 나\", false);
+            Eq("Windows 터미널 인자", tWt.args, @"-d ""C:\가 나""");
+            Eq("주소 표시줄 빠른 셸", Pane.TryQuickShell("powershell -NoProfile", "find:" + d + "|q", out var qk, out var qd, out var qa) + "|" + qk + "|" + qd + "|" + qa, "True|ps|" + d + "|-NoProfile");
+            Directory.CreateDirectory(d + @"\cmd");
+            Eq("같은 이름의 하위 폴더가 있으면 폴더 이동 우선", Pane.TryQuickShell("cmd", d, out _, out _, out _) + "/" + Pane.TryQuickShell("cmd.exe", d, out var qk2, out _, out _) + "/" + qk2, "False/True/cmd");
+
+            // 4. ExFind 의 net: 파이프 파싱 및 '|' OR 검색 범위 격리
+            Eq("ExFind net 파이프", ExFind.Base("find:net:srv|/var/log|err | warn") + "#" + ExFind.Text("find:net:srv|/var/log|err | warn"), "net:srv|/var/log#err | warn");
+            Eq("ExFind arc 파이프", ExFind.Base(@"find:arc:C:\a.zip|sub|*.txt") + "#" + ExFind.Text(@"find:arc:C:\a.zip|sub|*.txt"), @"arc:C:\a.zip|sub#*.txt");
+            F_(d + @"\안\hit.txt", "1"); F_(d + @"\밖\hit.txt", "2");
+            var ix = new MapNow.Find.Index(); var vol = ix.AddVol(d);
+            ix.SyncDir(vol, vol.Root, MapNow.Find.Scan.Dir(d, false));
+            foreach (var sub in new[] { "안", "밖" })
+            {
+                var ids = ix.Resolve(new[] { d + @"\" + sub });
+                ix.SyncDir(vol, ids[d + @"\" + sub], MapNow.Find.Scan.Dir(d + @"\" + sub, false));
+            }
+            ix.BuildOrder();
+            var qr = MapNow.Find.Search.Run(ix, MapNow.Find.Query.Parse("| hit", new MapNow.Find.QOpt(), "under:\"" + d + "\\안\""), "name", false, true, CancellationToken.None, null);
+            Eq("ExFind OR 쿼리 폴더 범위 고정", string.Join(",", qr.Ids.Select(e => ix.FullPath(e))), d + @"\안\hit.txt");
+
+            // 5. SwiftExplorer 단축키 · 명령 노출 · 상단 문맥 단추
+            Eq("SwiftExplorer 관리자 실행 단축키", Explorer.KeyOf("file.runadmin") + "|" + Explorer.KeyOf("view.cmd"), "Ctrl+Shift+Enter|");
+            FmState.Hold = true;
+            using (var f = new Form { Size = new Size(1100, 700), StartPosition = FormStartPosition.Manual, Location = new Point(-9000, -9000) })
+            try
+            {
+                var w = new ExWin(); w.Tabs.Add(ExTab.At(d)); var x = new Explorer(f, w) { Dock = DockStyle.Fill }; f.Controls.Add(x);
+                var _ = f.Handle; foreach (Control c in new Control[] { x, x.F, x.F.Act, x.F.Act.Grid }) { var __ = c.Handle; }
+                x.F.Act.Show_(false); Pump_(() => x.F.Act.Grid.AllItems.Count >= 7);
+                Eq("모드별 명령 필터",
+                    x.F.VisibleCmd(Cmds.Find("file.runadmin")) + "/" + x.F.VisibleCmd(Cmds.Find("ex.split")) + "/" + x.F.VisibleCmd(Cmds.Find("view.cmd")) + "/" + x.F.VisibleCmd(Cmds.Find("pane.one")) + "/" + x.F.VisibleCmd(Cmds.Find("ex.runadmin")),
+                    "True/True/False/False/False");
+                var bar = Val_<Chips>(x.F, "_bar");
+                x.F.Act.Grid.GoTo("app.exe"); x.F.Chrome_();
+                Eq("실행 파일 고르면 상단에 관리자로 실행 단추", bar.Items.Any(c => c.Id == "file.runadmin"), true);
+                x.F.Act.Grid.GoTo("note.txt"); x.F.Chrome_();
+                Eq("일반 글 파일에는 관리자로 실행 단추 숨김", bar.Items.Any(c => c.Id == "file.runadmin"), false);
+                Eq("HereDir 일반/검색 위치", Fm.HereDir(x.F), d);
+            }
+            finally { FmState.Hold = false; ExStore.Closed.Clear(); }
+
+            // 6. 신규 문자열 영어 번역 확인
+            try
+            {
+                I18n.Init("en");
+                foreach (var k in new[] { "같은 이름의 폴더가 있어 파일을 놓을 수 없음", "관리자", "관리자 권한으로 실행 중", "붙여넣고 이동", "여기서 명령 프롬프트 열기 (관리자)", "여기서 Windows 터미널 열기", "여기서 Windows 터미널 열기 (관리자)", "터미널에서 열기", "PowerShell (관리자)", "명령 프롬프트", "명령 프롬프트 (관리자)", "Windows 터미널", "Windows 터미널 (관리자)", "{E} 에서 보기" })
+                    Eq("영어 번역: " + k, I18n.T(k) != k, true);
+            }
+            finally { I18n.Init("ko"); }
+        }
     }
 }
