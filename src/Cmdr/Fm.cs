@@ -156,9 +156,9 @@ namespace MapNow
         }
         public void RunShell(string line)
         {
-            string dir = Vfs.KindOf(Act.Loc) == Place.Local ? Act.Loc : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); OpLog.Add("› " + line); if (File.Exists(Path.Combine(dir, line.Trim('"')))) { Start(Path.Combine(dir, line.Trim('"')), "", dir); return; }
+            string dir = Vfs.KindOf(Act.Loc) == Place.Local ? Act.Loc : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); OpLog.Add("› " + line); if (line.Trim('"').IndexOfAny(Path.GetInvalidPathChars()) < 0 && File.Exists(Path.Combine(dir, line.Trim('"')))) { Start(Path.Combine(dir, line.Trim('"')), "", dir); return; }
             // 콘솔 프로그램은 결과가 보이게 창을 열어 두고, 창 프로그램은 바로
-            Start(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", "/d /k " + line, dir);
+            Start(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", CmdText.Line(line), dir);
         }
         public static void Start(string file, string args, string dir, bool admin = false) { var p = new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true, WorkingDirectory = dir ?? "" }; if (admin) p.Verb = "runas"; try { System.Diagnostics.Process.Start(p)?.Dispose(); } catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { } }
 

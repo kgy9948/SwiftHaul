@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.12.1 (2027-01-01) — 내 명령의 안전 · Safer own commands
+- **직접 만든 명령에 파일 이름을 넣을 때의 보안 문제를 고쳤습니다.** 휴대폰 · 서버 · 압축 파일 · 내려받은 파일의 이름이 일부러 꾸민 것이면, 그 이름의 일부가 프로그램의 옵션이나 명령으로 읽힐 수 있었습니다. 직접 만든 명령의 `{file}` `{files}` `{name}` … 과 '이름을 명령 줄에 넣기' 에만 해당합니다. 이제 이름은 무엇이 들어 있어도 이름 하나로만 전해집니다
+- 이름에 따옴표나 줄바꿈이 들어 있으면 (Windows 파일에는 있을 수 없음) 명령 프롬프트로 넘기지 않고 알려 줍니다
+- 따옴표로 시작하는 명령 줄 (`"C:\프로그램\도구.exe" "파일 이름"`) 이 실행되지 않던 것을 고쳤습니다
+- 업데이트: 릴리스에 적힌 확인 값(SHA-256)과 맞는 파일만 설치합니다. 전에는 관리자 권한일 때만 꼭 있어야 했습니다
+
+---
+- **Fixed a security problem with file names in your own commands.** If the name of a file from a phone, a server, an archive or a download was made up on purpose, part of it could be read as an option or a command. This only concerned `{file}`, `{files}`, `{name}` and so on in commands you made yourself, and "Put the name into the command line". A name now always stays one name, whatever it contains
+- A name with a quotation mark or a line break (impossible for files on Windows) is not passed to the command prompt; you get a message instead
+- Command lines that start with a quotation mark (`"C:\Programs\tool.exe" "file name"`) did not run. Fixed
+- Updates: only a file that matches the SHA-256 value of the release is installed. So far this was required only with administrator rights
+
 ## 1.12.0 (2027-01-01) — 탐색기 대신 쓰기 · Use instead of File Explorer
 - **마지막에 쓰던 모드로 켜집니다.** 창이 여럿이면 마지막에 쓴 창의 모드입니다. 늘 같은 모드나 '켤 때마다 묻기' 는 설정에서 고릅니다. 전에 SwiftCommand 로 시작하게 되어 있었다면 한 번만 '마지막에 쓰던 모드' 로 바뀝니다
 - **밖에서 연 폴더 · 파일을 무엇으로 열지 한 번 묻습니다**: SwiftExplorer 또는 SwiftCommand, '다음에도 이렇게 열기' 를 켜 두면 기억합니다 (설정에서 바꿈). 파일이면 그 폴더를 열고 그 파일을 골라 둡니다. 이미 열려 있는 폴더면 그 탭으로 갑니다
