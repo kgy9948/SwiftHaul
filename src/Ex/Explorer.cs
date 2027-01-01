@@ -173,7 +173,7 @@ namespace MapNow
         public ExWindow(ExWin w)
         {
             T.DpiScale = T.FormScale(this); Text = Modes.Explorer.Name; try { Icon = Modes.IconOf(Modes.Explorer) ?? Icon.ExtractAssociatedIcon(Kit.ExePath); } catch { } KeyPreview = true; AllowDrop = true; MinimumSize = new Size(T.Dpi(420), T.Dpi(320)); StartPosition = FormStartPosition.Manual; var b = w.Bounds; if (b.Width < 200 || !Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(Rectangle.Inflate(b, -40, -20)))) { var wa = Screen.FromPoint(Cursor.Position).WorkingArea; b = new Rectangle(wa.X + 60, wa.Y + 60, Math.Min(T.Dpi(1100), wa.Width - 120), Math.Min(T.Dpi(720), wa.Height - 120)); } Bounds = b; if (w.Max) WindowState = FormWindowState.Maximized;
-            X = new Explorer(this, w) { Dock = DockStyle.Fill }; Controls.Add(X); _ic = null; Controls.Add(X.Strip); X.Strip.BringToFront(); X.OnTitle(() => { Text = X.Now.Title + " — " + Modes.Explorer.Name; }); Text = X.Now.Title + " — " + Modes.Explorer.Name; Place(); All.Add(this); HandleCreated += (s, e) => Modes.Identify(this, Modes.Explorer);
+            X = new Explorer(this, w) { Dock = DockStyle.Fill }; Controls.Add(X); _ic = null; Controls.Add(X.Strip); X.Strip.BringToFront(); X.OnTitle(() => { Text = X.Now.Title + " — " + Modes.Explorer.Name; }); Text = X.Now.Title + " — " + Modes.Explorer.Name; Place(); All.Add(this); Activated += (s, e) => Modes.Last = Modes.Explorer; HandleCreated += (s, e) => Modes.Identify(this, Modes.Explorer);
         }
         sealed class TitleIcon { }
         void Place() { if (X?.Strip == null) return; int x = T.Dpi(36); X.Strip.SetBounds(x, 0, Math.Max(T.Dpi(80), ClientSize.Width - T.Dpi(142) - x), TitleH - 1); }

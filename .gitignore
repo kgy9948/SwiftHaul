@@ -41,3 +41,7 @@ linux/obj/
 linux/out/
 tests/linux/bin/
 tests/linux/obj/
+
+# folder opener (open\build.cmd)
+open/SwiftOpen.exe
+open/build.log

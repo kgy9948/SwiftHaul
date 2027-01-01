@@ -27,22 +27,7 @@ namespace MapNow
         sealed class MemReg : IReg
         {
             public readonly SortedDictionary<string, string> D = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase); public readonly SortedSet<string> K = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); public int Fail = -1; void Tick() { if (Fail == 0) throw new IOException("멈춤"); if (Fail > 0) Fail--; }
-            public string Get(string k, string n) => D.TryGetValue(k + "\0" + n, out var v) ? v : null; public void Set(string k, string n, string v) { Tick(); for (var q = k; !string.IsNullOrEmpty(q); q = Path.GetDirectoryName(q)) K.Add(q); D[k + "\0" + n] = v; } public void Del(string k, string n) { Tick(); D.Remove(k + "\0" + n); } public bool Has(string k) => K.Contains(k); public void Prune(string k) { Tick(); if (!D.Keys.Any(x => x.StartsWith(k + "\0", StringComparison.OrdinalIgnoreCase)) && !K.Any(x => x.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase))) K.Remove(k); } public override string ToString() => string.Join("|", D.Select(x => x.Key.Replace("\0", "@") + "=" + x.Value)) + "#" + string.Join("|", K);
-        }
-        static void T_NineFolderHandler()
-        {
-            const string C = @"Software\Classes\", exe = @"C:\앱\SwiftHaul.exe"; string e = "ok"; FolderHandler.Store = null; try { FolderHandler.SetFolders(true, exe); } catch (InvalidOperationException) { e = "막음"; } Eq("시험에서는 진짜 레지스트리를 열지 않음", e, "막음"); try
-            {
-                foreach (var prior in new[] { false, true })
-                {
-                    Kit.Set("fm.openwith", "command"); var r = new MemReg(); FolderHandler.Store = r; if (prior) { r.Set(C + @"Directory\shell", "", "other"); r.Set(C + @"Directory\shell\other\command", "", "x.exe"); r.Set(C + @"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command", "", "y.exe"); } else r.Set(@"Software\Classes", "a", "b"); string was = r.ToString(), w = prior ? "앞의 값이 있을 때" : "아무것도 없을 때";
-                    Eq(w + ": 꺼짐이 기본", FolderHandler.FoldersOn + "" + FolderHandler.WinEOn, "FalseFalse"); FolderHandler.SetFolders(true, exe); FolderHandler.SetWinE(true, exe); FolderHandler.SetFolders(true, exe); Eq(w + ": 켜짐", FolderHandler.FoldersOn + "" + FolderHandler.WinEOn, "TrueTrue"); Eq(w + ": 명령", r.Get(C + @"Drive\shell\swifthaul\command", ""), "\"" + exe + "\" open \"%1\""); FolderHandler.Sync(@"D:\새 자리\SwiftHaul.exe"); Eq(w + ": 옮긴 앱", r.Get(C + @"Directory\shell\swifthaul\command", ""), "\"D:\\새 자리\\SwiftHaul.exe\" open \"%1\""); FolderHandler.Remove(); Eq(w + ": 끄면 처음과 같음", r.ToString(), was);
-                    // 켜다가 어디서 멈춰도 끄면 처음과 같고, 명령 없이 기본만 바뀐 때는 없음
-                    for (int n = 0; n < 40; n++) { r.Fail = n; bool cut = false; try { FolderHandler.SetFolders(true, exe); FolderHandler.SetWinE(true, exe); } catch (IOException) { cut = true; } r.Fail = -1; foreach (var c in new[] { "Directory", "Drive" }) if (r.Get(C + c + @"\shell", "") == "swifthaul" && r.Get(C + c + @"\shell\swifthaul\command", "") == null) Eq("기본만 바뀜 " + n, 1, 0); FolderHandler.Remove(); if (r.ToString() != was) { Eq(w + ": 멈춘 뒤 " + n, r.ToString(), was); break; } if (!cut) break; } _ok++;
-                    FolderHandler.SetFolders(true, exe); r.Set(C + @"Directory\shell", "", "third"); FolderHandler.Remove(); Eq(w + ": 그 사이 남이 바꾼 것은 그대로", r.Get(C + @"Directory\shell", ""), "third");
-                }
-            }
-            finally { FolderHandler.Store = null; Kit.Set("fm.openwith", null); }
+            public string Get(string k, string n) => D.TryGetValue(k + "\0" + n, out var v) ? v : null; public readonly Dictionary<string, string> T_ = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); public string Kind(string k, string n) => !D.ContainsKey(k + "\0" + n) ? "" : T_.TryGetValue(k + "\0" + n, out var t) ? t : "s"; public void Set(string k, string n, string v, bool x = false) { Tick(); if (x) T_[k + "\0" + n] = "x"; else T_.Remove(k + "\0" + n); for (var q = k; !string.IsNullOrEmpty(q); q = Path.GetDirectoryName(q)) K.Add(q); D[k + "\0" + n] = v; } public void Del(string k, string n) { Tick(); D.Remove(k + "\0" + n); T_.Remove(k + "\0" + n); } public bool Has(string k) => K.Contains(k); public void Prune(string k) { Tick(); if (!D.Keys.Any(x => x.StartsWith(k + "\0", StringComparison.OrdinalIgnoreCase)) && !K.Any(x => x.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase))) K.Remove(k); } public override string ToString() => string.Join("|", D.Select(x => x.Key.Replace("\0", "@") + "=" + (T_.TryGetValue(x.Key, out var t) ? t + ":" : "") + x.Value)) + "#" + string.Join("|", K);
         }
         static void T_NineTags()
         {

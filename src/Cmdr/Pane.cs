@@ -17,7 +17,7 @@ namespace MapNow
     {
         // 따로 기억한 폴더에 들어가기 전의 모습 (나올 때 되돌림)
         internal bool Own, BDesc; internal GridView BView; internal string BSort = "name", BGroup = "";
-        public string Loc = "pc:", SortBy = "name", Filter = "", Cursor; public bool Desc, Locked; public GridView View; public int Size; internal int BSize; internal FileGrid.Stash Cache; public string Group = ""; public List<string> Hist = new List<string>(); public int Pos = -1;
+        public string Loc = "pc:", SortBy = "name", Filter = "", Cursor; internal List<string> Pick; public bool Desc, Locked; public GridView View; public int Size; internal int BSize; internal FileGrid.Stash Cache; public string Group = ""; public List<string> Hist = new List<string>(); public int Pos = -1;
         public object Save() => MiniJson.O("loc", Loc, "sort", SortBy, "desc", Desc, "lock", Locked, "view", View.ToString(), "size", (double)Size, "group", Group);
         public static FTab Read(object o) { Enum.TryParse(MiniJson.Str(o, "view") ?? "", out GridView v); return new FTab { Loc = MiniJson.Str(o, "loc") ?? "pc:", SortBy = MiniJson.Str(o, "sort") ?? "name", Desc = MiniJson.Bool(o, false, "desc"), Locked = MiniJson.Bool(o, false, "lock"), View = v, Size = (int)MiniJson.Num(o, 0, "size"), Group = MiniJson.Str(o, "group") ?? "" }; }
         public FTab Clone() { var t = (FTab)MemberwiseClone(); t.Hist = new List<string>(Hist); t.Locked = false; t.Cache = null; return t; }
@@ -222,7 +222,7 @@ namespace MapNow
             else Grid.Empty = "비어 있습니다";
             Rows_();
             var up = Fm.Ex != null ? null : Vfs.Parent(loc); if (up != null) l.Insert(0, new VItem { Name = "..", Path = up, Dir = true, Up = true }); _shown = loc; Grid.Tint = Fm.TintFor(this); { var pk = Vfs.KindOf(loc); Grid.HeadText = pk == Place.Bin ? c => c.Id == "extra" ? "원래 있던 곳" : c.Id == "time" ? "지운 날짜" : c.Title : pk == Place.Set || pk == Place.Lib ? c => c.Id == "extra" ? "폴더" : c.Title : pk == Place.Recent ? c => c.Id == "extra" ? "폴더" : c.Id == "accessed" ? "연 때" : c.Title : (Func<GCol, string>)null; } Grid.Active = IsActive;
-            Grid.Extra = Grid.Extra; if (Grid.Filter != Tab.Filter) Grid.Filter = Tab.Filter; Lag.M("listed"); Grid.SetItems(l, keep ? null : Tab.Cursor, keep, sorted); if (App.Test.Length > 0) { Grid.Update(); Lag.M("rows"); } Tab.Cursor = Grid.Current?.Name; Watch(loc); Stat(); if (IsActive) Fm.CursorChanged(); if (Fm.Ex != null) { Fm.CmpSoon(); Fm.Fresh_(this); }
+            Grid.Extra = Grid.Extra; if (Grid.Filter != Tab.Filter) Grid.Filter = Tab.Filter; Lag.M("listed"); Grid.SetItems(l, keep ? null : Tab.Cursor, keep, sorted); if (App.Test.Length > 0) { Grid.Update(); Lag.M("rows"); } if (Tab.Pick != null && !keep) { var pk = new HashSet<string>(Tab.Pick, StringComparer.OrdinalIgnoreCase); Tab.Pick = null; if (pk.Count > 1) Grid.SetMarks(l.Where(v => pk.Contains(v.Name))); } Tab.Cursor = Grid.Current?.Name; Watch(loc); Stat(); if (IsActive) Fm.CursorChanged(); if (Fm.Ex != null) { Fm.CmpSoon(); Fm.Fresh_(this); }
             if (Kit.GetBool("fm.autosize", false) && Vfs.KindOf(loc) == Place.Local) Measure(l.Where(v => v.Dir && !v.Up && !v.Link && v.Size < 0));
         }
         void Rows_() { bool hid = Fm.ShowHidden, sys = Fm.ShowSystem; Grid.Extra = v => (hid || !v.Hidden) && (sys || (v.Attr & Native.A_SYSTEM) == 0 || !v.Hidden); Grid.DirsFirst = Kit.GetBool("fm.dirsfirst", true); }

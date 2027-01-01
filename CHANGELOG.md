@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.12.0 (2027-01-01) — 탐색기 대신 쓰기 · Use instead of File Explorer
+- **마지막에 쓰던 모드로 켜집니다.** 창이 여럿이면 마지막에 쓴 창의 모드입니다. 늘 같은 모드나 '켤 때마다 묻기' 는 설정에서 고릅니다. 전에 SwiftCommand 로 시작하게 되어 있었다면 한 번만 '마지막에 쓰던 모드' 로 바뀝니다
+- **밖에서 연 폴더 · 파일을 무엇으로 열지 한 번 묻습니다**: SwiftExplorer 또는 SwiftCommand, '다음에도 이렇게 열기' 를 켜 두면 기억합니다 (설정에서 바꿈). 파일이면 그 폴더를 열고 그 파일을 골라 둡니다. 이미 열려 있는 폴더면 그 탭으로 갑니다
+- **Windows 탐색기 대신 쓰기** (설정, 모두 꺼진 것이 기본, 내 계정에만, 관리자 권한 없음)
+  - 다른 프로그램의 '폴더 열기' 와 Win+E: '열기' 를 이름으로 부르는 프로그램도 이제 SwiftHaul 로 옵니다. 켜기 전에 어떤 값이 무엇으로 바뀌는지 그대로 보여 줍니다
+  - 탐색기가 그래도 여는 폴더 창 넘겨받기: 같은 폴더와 고른 파일을 SwiftHaul 에 연 뒤 그 창을 닫습니다. 제어판 · 휴지통 · 휴대폰 · 검색 결과 · 로그인이 필요한 네트워크 · 탭이 여럿인 창 · 파일 고르는 창은 그대로 두고, Shift 를 누른 채 열어도 그대로입니다
+  - **SwiftHaul 이 없거나 켜지지 않거나 제때 대답하지 않으면 폴더는 탐색기로 열립니다.** 작업 표시줄과 바탕 화면은 늘 탐색기입니다
+  - 되돌리기: 설정의 단추 하나, `swifthaul folders off`, 앱 지우기, 또는 SwiftHaul 이 없어도 Win+R 에서 `%LOCALAPPDATA%\NAMU.LABS\SwiftHaul\SwiftOpen.exe --back`. 앞의 값을 그대로 되돌리고, 그 사이 다른 프로그램이 바꾼 값은 건드리지 않습니다
+  - 앞 버전에서 켜 둔 것은 그대로 켜져 있고, 여는 길만 새 방식으로 바뀝니다
+- '탐색기로 열기' 가 폴더 열기를 SwiftHaul 로 바꾼 PC 에서 다시 SwiftHaul 로 돌아오던 것을 고쳤습니다
+
+**리눅스**
+- 마지막에 쓰던 모드로 켜지고, 밖에서 연 폴더를 무엇으로 열지 한 번 묻습니다. 파일을 주면 그 폴더에서 그 파일을 골라 둡니다
+- 기본 파일 관리자로 쓰기: 켜기 전에 바뀌는 한 줄을 보여 주고, 끄면 설정 파일을 처음과 똑같이 되돌립니다. `swifthaul folders on | off`
+- AppImage 로 쓸 때 다른 프로그램이 연 폴더가 전해지지 않던 것, 일부 데스크톱(xdg-open)이 SwiftHaul 을 없는 프로그램으로 보던 것을 고쳤습니다
+
+---
+- **Starts in the mode you used last.** With several windows, the window used last decides. Choose a fixed mode or "ask every time" in the settings. If it was set to start in SwiftCommand, this changes once to the last mode used
+- **Asks once how to open folders and files from outside**: SwiftExplorer or SwiftCommand, remembered while "Do the same next time" is on (change it in the settings). A file opens its folder with the file selected. A folder that is already open gets its tab back
+- **Use instead of File Explorer** (settings; everything off by default, your account only, no administrator rights)
+  - "Open folder" in other programs, and Win+E: programs that ask for "open" by name now come to SwiftHaul too. You see exactly which values change before you turn it on
+  - Take over folder windows that File Explorer still opens: SwiftHaul opens the same folder with the same selection, then closes that window. Control Panel, Recycle Bin, phones, search results, network places that need a sign-in, windows with several tabs and file dialogs stay as they are, and so does anything opened with Shift held down
+  - **If SwiftHaul is missing, does not start or does not answer in time, folders open in File Explorer.** The taskbar and the desktop are always File Explorer
+  - To undo: one button in the settings, `swifthaul folders off`, removing the app, or without SwiftHaul: Win+R, `%LOCALAPPDATA%\NAMU.LABS\SwiftHaul\SwiftOpen.exe --back`. The earlier values come back exactly; values another program changed in the meantime are left alone
+  - What you turned on in an earlier version stays on and only takes the new route
+- "Open in Explorer" came back to SwiftHaul on PCs where folders open with SwiftHaul. Fixed
+
+**Linux**
+- Starts in the mode used last, and asks once how to open folders from outside. A file opens its folder with the file selected
+- Default file manager: shows the one line that changes before you turn it on, and turning it off puts the settings file back exactly as it was. `swifthaul folders on | off`
+- As an AppImage, folders opened by other programs did not arrive, and some desktops (xdg-open) took SwiftHaul for a missing program. Fixed
+
 ## 1.11.1 (2026-12-27) — SwiftExplorer 가 더 탐색기답게 · SwiftExplorer: closer to Explorer
 - **목록 보기**가 탐색기처럼 위에서 아래로 채워지고 옆으로 넘어갑니다. 작은 아이콘 보기와 이제 다릅니다
 - **천천히 두 번 눌러 이름 바꾸기**: 고른 파일의 이름을 한 번 더 누르면 됩니다. **새 폴더**(Ctrl+Shift+N)는 묻는 창 없이 바로 생기고 그 자리에서 이름을 적습니다

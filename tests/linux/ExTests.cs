@@ -10,6 +10,17 @@ namespace MapNow
     static partial class LinuxTests
     {
         static string Tb_(ExWin w) => string.Join(" ", w.Tabs.Select((t, i) => (i == w.Cur ? "*" : "") + (t.Pin ? "!" : "") + t.Name)); static ExWin Win_(params string[] n) { var w = new ExWin(); foreach (var x in n) { var t = ExTab.At("/"); t.Name = x; w.Tabs.Add(t); } return w; }
+        /// <summary>기본 파일 관리자로 쓰기: 한 줄만 바꾸고, 끄면 처음과 바이트까지 같게. 그 사이 남이 바꾼 것은 그대로</summary>
+        static void T_Folders()
+        {
+            string f = Kit.ConfigHome + "/mimeapps.list"; string Now() => File.Exists(f) ? File.ReadAllText(f) : "없음"; foreach (var was in new[] { null, "", "[Default Applications]\ninode/directory=org.gnome.Nautilus.desktop;thunar.desktop\ntext/plain=a.desktop\n\n[Added Associations]\nx=y.desktop", "# 메모\r\n[Added Associations]\r\ninode/directory=code.desktop;\r\n", "[Default Applications]\ntext/plain=a.desktop\n" })
+            {
+                if (was == null) File.Delete(f); else File.WriteAllText(f, was); string n = was ?? "없음"; Eq("처음엔 꺼짐", FolderApp.On, false); string p = FolderApp.Lines(); Eq("보여 주기만", Now(), n); FolderApp.Set(true); Eq("켜짐", FolderApp.On + "" + Now().Contains("inode/directory=swifthaul.desktop"), "TrueTrue"); if (was != null && was.Contains("text/plain")) Eq("다른 줄은 그대로", Now().Contains("text/plain=a.desktop"), true); FolderApp.Set(true); FolderApp.Set(false); Eq("끄면 처음과 같음", Now(), n); Eq("기록도 남지 않음", Kit.GetRaw("folders.wrote") == null && Kit.GetRaw("assoc.prev") == null, true);
+                FolderApp.Set(true); File.AppendAllText(f, "\n[Added Associations]\nz=q.desktop\n"); FolderApp.Set(false); Eq("그 사이 다른 줄이 생김: 그 줄은 두고 우리 것만", Now().Contains("z=q.desktop") + "" + Now().Contains("swifthaul"), "TrueFalse"); if (was != null && was.Contains("Nautilus")) Eq("앞의 관리자로", Now().Contains("inode/directory=org.gnome.Nautilus.desktop;thunar.desktop"), true);
+                if (was == null) File.Delete(f); else File.WriteAllText(f, was); FolderApp.Set(true); File.WriteAllText(f, Now().Replace("swifthaul.desktop", "남.desktop")); FolderApp.Set(false); Eq("남이 바꾼 것은 그대로", Now().Contains("inode/directory=남.desktop"), true); foreach (var k in new[] { "folders.was", "folders.made", "folders.wrote", "assoc.prev" }) Kit.Set(k, null);
+            }
+            File.Delete(f); Eq("여는 곳: 처음에는 묻기", FolderApp.With, ""); FolderApp.With = "command"; Eq("정한 뒤", FolderApp.With, "command"); Kit.Set("open.with", "x"); Eq("모르는 값은 묻기", FolderApp.With, ""); FolderApp.With = "";
+        }
         static void T_ExTabs()
         {
             var w = Win_("a", "b", "c", "d"); w.Select(1); w.Select(3); w.Remove(w.Tabs[3]); Eq("닫으면 마지막에 보던 탭으로", Tb_(w), "a *b c"); w.Move(w.Tabs[0], 2); Eq("옮겨도 보던 탭 그대로", Tb_(w), "*b c a"); w.Pin(w.Tabs[2], true); Eq("고정은 맨 앞", Tb_(w), "!a *b c"); Eq("고정 앞으로는 못 감", w.Move(w.Tabs[2], 0) + Tb_(w), "1!a c *b"); Eq("고정은 고정끼리", w.Move(w.Tabs[0], 2) + Tb_(w), "0!a c *b"); var n = ExTab.At("/"); n.Name = "n"; Eq("넣기", w.Insert(n, 0) + Tb_(w), "1!a n c *b"); w.Pin(w.Tabs[0], false); Eq("고정 풀기", Tb_(w), "a n c *b"); foreach (var t in w.Tabs.ToList()) w.Remove(t); Eq("모두", w.Tabs.Count + "" + w.Cur, "00");

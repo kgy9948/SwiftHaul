@@ -25,7 +25,7 @@ namespace MapNow
                 NeedsAdmin = false, ExtraThemes = false, Cli = true, TrayArg = "--tray",
                 Auto = new AutoStartSpec { Modes = new[] { "normal" }, Notes = new Dictionary<string, string> { ["normal"] = "로그인하면 창 없이 알림 영역에서 기다립니다. 찾기 단축키를 바로 쓸 수 있습니다." }, NoAdmin = "SwiftHaul 은 관리자 권한으로 저절로 켜지지 않습니다. 모든 폴더의 빠른 색인은 설정 › 찾기 색인 의 색인 서비스가 맡습니다." },
             };
-            if (AutoStart.Handle(args, out int ac)) return ac;
+            FolderHandler.TestSetup(); if (AutoStart.Handle(args, out int ac)) return ac;
             if (Updater.HandleApplyUpdate(args)) return 0;
             if (args.Length >= 2 && args[0] == "--shot-setup") { SetupWizard.Shot(args); return 0; }
             if (args.Length >= 2 && args[0] == "--shot") { DevShot.Run(args, () => { MainForm.Demo(); return new MainForm(null); }); return 0; }
@@ -33,15 +33,17 @@ namespace MapNow
             if (args.Length > 0 && args[0].StartsWith("--index-")) return ServiceSetup.Admin(args);
             if (args.Length > 0 && args[0] == "--win11-trust") return Win11Menu.TrustCli(true);
             if (args.Length > 0 && args[0] == "--win11-untrust") return Win11Menu.TrustCli(false);
-            if (args.Length > 0 && args[0] == "--folders-back") { FolderHandler.Remove(); return 0; }   // 폴더 열기 · Win+E 를 탐색기로 되돌리기만
+            if (args.Length > 0 && args[0] == "--folders-back") { Takeover.Set(false); FolderHandler.Remove(); return 0; }   // 폴더 열기 · Win+E 를 탐색기로 되돌리기만
             if (args.Length > 0 && args[0] == "--unregister")
             {
-                Shell.RemoveAll(); Modes.RemoveLinks(); AutoStart.RemoveRun(); FolderHandler.Remove(); JumpList.Remove(); ServiceSetup.RemoveWithApp();
+                Shell.RemoveAll(); Modes.RemoveLinks(); AutoStart.RemoveRun(); if (Takeover.Pref) Takeover.Set(false); FolderHandler.Remove(); JumpList.Remove(); ServiceSetup.RemoveWithApp();
                 try { Win11Menu.Apply(false, false); if (Kit.IsAdmin) Win11Menu.TrustCli(false); } catch { }
                 return 0;
             }
             if (args.Length > 0 && (args[0] == "--copy-to" || args[0] == "--move-to" || args[0] == "--sendto" || args[0] == "--paste" || args[0] == "--drop")) return Verb(args[0], args.Skip(1).ToList());
             if (args.Length > 0 && args[0] == "--fm-admin") return Links.Admin(args);
+            if (args.Length > 0 && args[0] == "--folder") return Verb("folder", args.Skip(1).ToList());
+            if (args.Length == 1 && IsPlace(args[0])) return Verb("folder", args.ToList());   // 폴더 · 파일을 아이콘 위에 놓거나 '연결 프로그램' 으로 고름
             if (args.Length > 0 && args[0] == "open") return Verb("open", args.Skip(1).ToList());
             if (args.Length > 0 && !args[0].StartsWith("--")) return CliMain(args);
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h" || args[0] == "/?")) return CliMain(new[] { "help" });
@@ -50,10 +52,10 @@ namespace MapNow
             if (args.Contains("--bar")) first = MiniJson.O("op", "bar");
             if (first == null && back && Shell.SendToRunning(MiniJson.O("op", "nop"))) return 0; if (first != null) { first["id"] = Guid.NewGuid().ToString("N"); if (Shell.SendToRunning(first)) return 0; }
             if (!Kit.SingleInstance()) return 0;
-            Warm.Fonts(); SetupWizard.MarkExistingUser();
+            Warm.Fonts(); Modes.Migrate(); SetupWizard.MarkExistingUser();
             Shell.Refresh();
             Shell.Sync();
-            System.Threading.Tasks.Task.Run(() => { if (App.Test.Length == 0) { Win11Menu.Sync(); try { FolderHandler.Sync(Kit.ExePath); } catch (Exception ex) { Kit.Log("폴더 열기: " + ex.Message); } } });   // Windows 11 기본 메뉴: 업데이트로 판이 바뀌었으면 다시 등록 (UAC 없이)
+            Mend();
             Kit.RunGui(() => new Host(first, back));
             return Kit.ExitCode;
         }
@@ -61,6 +63,9 @@ namespace MapNow
         /// <summary>명령 줄의 글. "C:\" 처럼 역빗금으로 끝나는 따옴표는 뒤에 따옴표가 남아 옴</summary>
         internal static string Text(IEnumerable<string> a) { var s = string.Join(" ", a.Where(x => !x.StartsWith("--"))); return s.EndsWith("\"") ? s.TrimEnd('"') + "\\" : s; }
 
+        /// <summary>업데이트 · 옮긴 뒤: 켜 둔 등록만 지금 것으로 (뒤에서)</summary>
+        static void Mend() => System.Threading.Tasks.Task.Run(() => { if (App.Test.Length == 0) { Win11Menu.Sync(); try { FolderHandler.Sync(Kit.ExePath); } catch (Exception ex) { Kit.Log("폴더 열기: " + ex.Message); } } });   // Windows 11 기본 메뉴: 업데이트로 판이 바뀌었으면 다시 등록 (UAC 없이)
+        static bool IsPlace(string a) { a = a.TrimEnd('"'); try { return a.Length > 2 && (a[1] == ':' && a[2] == '\\' || a.StartsWith(@"\\")) && Native.Exists(a); } catch (ArgumentException) { return false; } }
         static void Gui()
         {
             Application.EnableVisualStyles();
@@ -84,6 +89,7 @@ namespace MapNow
                     if (move) try { Clipboard.Clear(); } catch { }   // 잘라내기는 한 번만 붙여넣음 (탐색기와 같게)
                     req = MiniJson.O("op", move ? "move" : "copy", "src", files.Cast<object>().ToList(), "dest", dest);
                 }
+                else if (verb == "folder") { int i = a.IndexOf("--ack"); string ack = null; if (i >= 0) { ack = i + 1 < a.Count ? a[i + 1] : null; a = a.Take(i).ToList(); } string p = Text(a); req = MiniJson.O("op", "folder", "dest", p.Length == 0 ? "" : Path.GetFullPath(p), "ack", ack); }
                 else if (verb == "open" && a.Count > 0 && a[0].EndsWith("\"")) return Verb(verb, new[] { a[0].TrimEnd('"') + "\\" }.Concat(a.Skip(1)).ToList());   // "C:\" 처럼 역빗금으로 끝나는 따옴표
                 else if (verb == "open") req = MiniJson.O("op", "open", "dest", a.Count == 0 ? "" : Vfs.KindOf(a[0]) == Place.Local ? Path.GetFullPath(a[0]) : a[0], "dest2", a.Count > 1 ? Vfs.KindOf(a[1]) == Place.Local ? Path.GetFullPath(a[1]) : a[1] : null);
                 else if (verb == "--drop")
@@ -111,6 +117,7 @@ namespace MapNow
                 if (Shell.SendToRunning(req)) return 0;
                 if (Kit.SingleInstance())
                 {
+                    Warm.Fonts(); Modes.Migrate(); Mend();
                     SetupWizard.MarkExistingUser();
                     Shell.Refresh();
                     Kit.RunGui(() => new Host(req, false));
@@ -156,7 +163,7 @@ namespace MapNow
                     case "move": case "mv": case "m": return CopyCmd(a, OpKind.Move);
                     case "disk": case "disks": return DiskCmd(a);
                     case "devices": case "device": return DevicesCmd();
-                    case "shell": return ShellCmd(a);
+                    case "shell": return ShellCmd(a); case "folders": return FolderCli.Run(a);
                     case "find": case "search": case "f": return FindCli.Run(a);
                     case "start": return StartCmd(a); case "explore": case "ex": return StartCmd(new[] { "explore" }.Concat(a.Select(p => { try { return Vfs.KindOf(p) == Place.Local ? Path.GetFullPath(p) : p; } catch (ArgumentException) { return p; } })).ToList());
                     case "autostart": return AutoStart.Cli(a);
@@ -192,6 +199,7 @@ namespace MapNow
                 (FindCli.Help[0], FindCli.Help[1]), (FindCli.Help[2], FindCli.Help[3]), (FindCli.Help[4], FindCli.Help[5]), (FindCli.Help[6], FindCli.Help[7]), (FindCli.Help[8], FindCli.Help[9]), (FindCli.Help[10], FindCli.Help[11]), (FindCli.Help[12], FindCli.Help[13]),
                 ("start search [찾기 말] | mv | command | bar", "그 모드로 열기 (bar = 찾기 막대)"),
                 ("open <폴더> [반대쪽 폴더]", "파일 화면(두 창)을 그 폴더로 열기"),
+                (FolderCli.Help[0], FolderCli.Help[1]),
                 ("shell on|off|status", "탐색기 오른쪽 클릭 · 보내기 · 오른쪽 끌기 메뉴"),
                 ("version", "버전") })
             { Cli.Out("  " + I18n.T(u)); Cli.Out("      " + I18n.T(d)); }

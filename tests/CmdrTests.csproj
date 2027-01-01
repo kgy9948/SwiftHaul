@@ -15,7 +15,7 @@
     
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>1.11.1</Version>
+    <Version>1.12.0</Version>
     <Product>SwiftHaul</Product>
     <Company>NAMU.LABS</Company>
     <AssemblyTitle>SwiftHaul</AssemblyTitle>
@@ -46,6 +46,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="bin\**;obj\**" /><Compile Include="..\src\**\*.cs" /><Compile Include="..\service\Server.cs" />
+    <EmbeddedResource Include="..\open\SwiftOpen.exe" LogicalName="SwiftOpen.exe" />
     <EmbeddedResource Include="..\src\i18n_en.tsv" LogicalName="i18n_en.tsv" />
     <EmbeddedResource Include="..\src\Kit\kit.i18n_en.tsv" LogicalName="kit.i18n_en.tsv" />
   </ItemGroup>

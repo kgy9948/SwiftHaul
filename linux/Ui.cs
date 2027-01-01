@@ -18,9 +18,6 @@ using NowKit.UI;
 
 namespace MapNow
 {
-    /// <summary>네 모드의 이름은 여기 한 곳에만</summary>
-    static class Modes { public const string Search = "SwiftSearch", MV = "SwiftMV", Command = "SwiftCommand", Explorer = "SwiftExplorer"; public static string Start { get => Kit.Get("mode.start", "command"); set => Kit.Set("mode.start", value); } public static bool LineUp { get => Kit.Get("find.look", "A") == "B"; set => Kit.Set("find.look", value ? "B" : "A"); } }
-
     static class Board
     {
         static readonly DataFormat<byte[]> Gnome = DataFormat.CreateBytesPlatformFormat("x-special/gnome-copied-files"), Kde = DataFormat.CreateBytesPlatformFormat("application/x-kde-cutselection"), Uris = DataFormat.CreateBytesPlatformFormat("text/uri-list");

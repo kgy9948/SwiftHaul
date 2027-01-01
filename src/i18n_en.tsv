@@ -1593,7 +1593,6 @@ Windows 미리보기	Windows preview
 카메라 앨범	Camera Roll
 저장한 사진	Saved Pictures
 본 뒤에 생기거나 바뀌어 둘 다 남김: {0}	New or changed since the preview, kept both: {0}
-설치한 SwiftHaul 에서만 켤 수 있습니다. 포터블은 폴더째 지우면 Windows 가 폴더를 열지 못하게 되기 때문입니다.	Only in the installed version. If a portable folder were deleted, Windows could no longer open folders.
 {C} 로 열기	Open with {C}
 자주 쓰는 짝	Saved pairs
 한 번 정해 두고 눌러서 시작	Set up once, start with a click
@@ -1752,13 +1751,9 @@ Enter 열기 · Ctrl+Enter 폴더 · Tab 자세히 · Ctrl+Tab 큰 창에서 · 
 최근 폴더	Recent folders
 파일 이름을 종류마다 다른 색으로	Colour file names by type
 작업 표시줄 아이콘의 오른쪽 클릭 목록에 고정 · 최근 폴더 보이기	Show pinned and recent folders in the taskbar icon's right-click list
-다른 프로그램이 여는 폴더	Folders opened by other programs
 꺼진 것이 기본입니다. 내 계정에만 적용됩니다	Off by default. Applies to your account only
 다른 프로그램이 폴더를 열 때 SwiftHaul 로	Use SwiftHaul when another program opens a folder
 Win+E 를 누르면 SwiftHaul 로	Use SwiftHaul for Win+E
-여는 곳	Open in
-다른 프로그램의 '폴더 열기' 와 탐색기 안에서 폴더를 두 번 누르는 것이 SwiftHaul 로 옵니다. 바탕 화면, 파일 고르는 창, 제어판 같은 특별한 폴더는 그대로 탐색기가 맡습니다. 끄거나 앱을 지우면 앞의 설정으로 돌아가고, 탐색기 자체는 바꾸지 않습니다.	"Open folder" in other programs and double-clicked folders in File Explorer go to SwiftHaul. The desktop, file dialogs and special folders such as Control Panel stay with File Explorer. Turning this off or removing the app restores the earlier settings; File Explorer itself is not changed.
-앱이 켜지지 않을 때 되돌리기: Win+R 에서 SwiftHaul.exe --folders-back	To undo this if the app does not start: Win+R, then SwiftHaul.exe --folders-back
 {0} 단축키	{0} shortcut
 정하지 않음	Not set
 {0} 을(를) 누르면 앞으로 나오고, 한 번 더 누르면 내려갑니다.	{0} brings it to the front; press again to minimise it.
@@ -1781,3 +1776,36 @@ Win+E 를 누르면 SwiftHaul 로	Use SwiftHaul for Win+E
 파랑 = 한쪽에만 · 초록 = 더 새것 · 노랑 = 더 옛것 · 빨강 = 내용이 다름. 이 폴더의 파일만 봅니다 (하위 폴더는 '맞추기' 로)	Blue = on one side only · green = newer · yellow = older · red = different content. Files in this folder only (use Sync for subfolders)
 다른 것 고르기	Select differences
 비교 끄기	Stop comparing
+켜면 내 계정에만 아래 값을 적습니다. 관리자 권한은 쓰지 않습니다.\n\n· 다른 프로그램의 '폴더 열기' 와, 탐색기에서 폴더 · 드라이브를 두 번 누르는 것이 SwiftHaul 로 옵니다. Win+E 도 켜면 Win+E 가 SwiftHaul 을 엽니다.\n\n· 작업 표시줄과 바탕 화면은 그대로 탐색기입니다. 제어판 · 휴지통 · 휴대폰 · 파일 고르는 창도 탐색기가 맡습니다.\n\n· SwiftHaul 이 없어졌거나 켜지지 않거나 제때 대답하지 않으면, 폴더는 탐색기로 열립니다.\n\n· 지금 값을 그대로 적어 두었다가, 끄거나 앱을 지우면 되돌립니다. 그 사이 다른 프로그램이 바꾼 값은 건드리지 않습니다.	Turning this on writes the values below, for your account only. No administrator rights are used.\n\n· "Open folder" in other programs, and folders and drives double-clicked in File Explorer, come to SwiftHaul. With Win+E turned on, Win+E opens SwiftHaul.\n\n· The taskbar and the desktop stay File Explorer. Control Panel, Recycle Bin, phones and file dialogs also stay with File Explorer.\n\n· If SwiftHaul is missing, does not start or does not answer in time, folders open in File Explorer.\n\n· The present values are written down exactly and put back when you turn this off or remove the app. Values another program changed in the meantime are left alone.
+탐색기가 폴더 창을 열면 같은 폴더를 SwiftHaul 에 열고, 잘 열린 것을 확인한 뒤 그 탐색기 창을 닫습니다. 탐색기 창이 잠깐 보였다가 닫힙니다. 레지스트리의 폴더 설정은 바꾸지 않습니다.\n\n· 그대로 두는 것: 제어판, 휴지통, 휴대폰, 검색 결과, 압축 파일, 로그인이 필요한 네트워크, 읽을 수 없는 폴더, 탭이 여럿인 창, 이미 열려 있던 창, 파일 고르는 창.\n\n· Shift 를 누른 채 열면 탐색기에 그대로 둡니다. 알림 영역 아이콘의 메뉴에서 잠깐 쉬게 할 수도 있습니다.\n\n· 같은 폴더가 자꾸 다시 열리면 넘겨받기를 스스로 멈춥니다.\n\n· SwiftHaul 이 알림 영역에서 기다려야 하므로, 로그인할 때 켜기가 꺼져 있으면 함께 켭니다. 끄면 그것도 되돌립니다.	When File Explorer opens a folder window, SwiftHaul opens the same folder, makes sure that it worked and then closes that File Explorer window. The window appears for a moment before it closes. The folder settings in the registry are not changed.\n\n· Left alone: Control Panel, Recycle Bin, phones, search results, archives, network places that need a sign-in, folders that can't be read, windows with several tabs, windows that were already open, and file dialogs.\n\n· Hold Shift while opening to stay in File Explorer. You can also pause this from the tray icon's menu.\n\n· If the same folder keeps coming back, this stops by itself.\n\n· SwiftHaul has to wait in the notification area, so starting at sign-in is turned on too if it was off. Turning this off undoes that as well.
+설치한 SwiftHaul 에서만 켤 수 있습니다. 포터블은 폴더째 지우면 앞의 설정으로 되돌릴 프로그램이 없어지기 때문입니다.	Only an installed SwiftHaul can do this. If you delete the portable folder, no program is left to put the earlier settings back.
+폴더를 SwiftHaul 로 열기	Open folders with SwiftHaul
+바뀌는 값	Values that change
+(빈 값)	(empty)
+SwiftHaul 이 없을 때 되돌리기: Win+R 에서 {0} --back	To undo this without SwiftHaul: Win+R, then {0} --back
+탐색기 창 넘겨받기	Take over File Explorer windows
+Windows 탐색기 대신 쓰기	Use instead of File Explorer
+밖에서 연 폴더	Opened from outside
+밖에서 연 폴더 · 파일을	Folders and files opened from outside
+탐색기가 그래도 여는 폴더 창 넘겨받기	Take over folder windows that File Explorer still opens
+넘겨받기가 스스로 멈춰 있습니다. 다시 쓰려면 껐다가 켜세요.	Taking over has stopped by itself. Turn it off and on to use it again.
+더 많은 프로그램에서 켜기…	Turn on for more programs…
+앞 버전에서 켠 설정이라, '열기' 를 이름으로 부르는 프로그램(브라우저 · 메신저 등)은 아직 탐색기로 갑니다.	This was turned on in an earlier version. Programs that ask for "open" by name (browsers, messengers and others) still go to File Explorer.
+켜기 전에 무엇이 바뀌는지 그대로 보여 드립니다. 작업 표시줄과 바탕 화면은 탐색기 그대로이고, SwiftHaul 이 켜지지 않으면 폴더는 탐색기로 열립니다.	You see exactly what changes before you turn anything on. The taskbar and the desktop stay File Explorer, and if SwiftHaul does not start, folders open in File Explorer.
+모두 앞의 설정으로 되돌리기	Put everything back to the earlier settings
+탐색기 대신 쓰기: 상태 · 켜기(무엇이 바뀌는지 보이고 물음, -y 면 묻지 않음) · 모두 되돌리기 · 밖에서 연 폴더를 여는 곳	Use instead of File Explorer: status · turn on (shows what changes and asks, -y = don't ask) · undo everything · where folders from outside open
+폴더 열기	Opening folders
+켤까요?	Turn it on?
+바꾸지 않았습니다.	Nothing was changed.
+켰습니다. 되돌리기: swifthaul folders off	Turned on. To undo: swifthaul folders off
+탐색기 창 넘겨받기를 멈췄습니다. 폴더는 탐색기에서 그대로 열립니다. 설정에서 다시 켤 수 있습니다.	Taking over File Explorer windows has stopped. Folders open in File Explorer as usual. You can turn it on again in Settings.
+뒤에서 기다리며 탐색기가 여는 폴더 창을 넘겨받습니다. 완전히 끝내려면 이 아이콘을 오른쪽 클릭하세요.	Waiting in the background to take over folder windows from File Explorer. Right-click this icon to quit.
+{0} 외 {1}개	{0} and {1} more
+첫 화면	Start page
+탐색기 창 넘겨받기 쉬기	Pause taking over File Explorer windows
+이 폴더를 무엇으로 열까요?	Open this folder with
+다음에도 이렇게 열기 (설정에서 바꿀 수 있습니다)	Do the same next time (you can change this in Settings)
+이번만 Windows 탐색기로	Just this once in File Explorer
+탐색기 대신 쓰기를 모두 되돌리기 (폴더 열기 · Win+E · 창 넘겨받기)	Undo everything that replaces File Explorer (folders, Win+E, windows)
+이 자리에 글이 아닌 값이 있어 건드리지 않았습니다: {0}	There is a value here that is not text, so nothing was changed: {0}
+폴더를 넘겨줄 작은 프로그램(SwiftOpen.exe)이 이 PC 에서 돌지 않아 켜지 않았습니다. 보안 프로그램이 막았을 수 있습니다.	The small program that passes folders on (SwiftOpen.exe) does not run on this PC, so this was not turned on. Security software may have blocked it.

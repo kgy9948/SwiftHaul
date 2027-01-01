@@ -17,8 +17,8 @@ namespace NowKit
         static string AppsDir => Path.Combine(Kit.DataHome, "applications");
         public static string PathOf(string id) => Path.Combine(AppsDir, id + ".desktop");
 
-        /// <summary>Exec 값 안의 경로 (공백 · $ · % 가 있어도 되게)</summary>
-        public static string ExecQuote(string p) => "\"" + p.Replace("\\", "\\\\\\\\").Replace("\"", "\\\\\"").Replace("`", "\\\\`").Replace("$", "\\\\$").Replace("%", "%%") + "\"";
+        /// <summary>Exec 값 안의 경로 (공백 · $ · % 가 있어도 되게). 그럴 글자가 없으면 따옴표 없이: xdg-mime · xdg-open 은 따옴표가 있으면 프로그램이 없다고 보고 건너뜀</summary>
+        public static string ExecQuote(string p) => p.All(c => char.IsAsciiLetterOrDigit(c) || "/._+-@:,".Contains(c)) ? p : "\"" + p.Replace("\\", "\\\\\\\\").Replace("\"", "\\\\\"").Replace("`", "\\\\`").Replace("$", "\\\\$").Replace("%", "%%") + "\"";
         static string One(string s) => (s ?? "").Replace("\r", "").Replace("\n", " ");
         public string Text()
         {
@@ -70,7 +70,7 @@ namespace NowKit
         /// <summary>이 킷이 만든 메뉴 항목이 가리키는 파일 (없거나 남이 만든 것이면 null)</summary>
         internal static string Target(string file)
         {
-            try { if (!File.Exists(file)) return null; string t = File.ReadAllText(file); if (!t.Contains("X-NowApp=true")) return null; var m = System.Text.RegularExpressions.Regex.Match(t, "(?m)^Exec=(?:env APPIMAGE_EXTRACT_AND_RUN=1 )?\"((?:[^\"\\\\]|\\\\.)*)\""); if (!m.Success) return null; string q = m.Groups[1].Value; return q.Replace("%%", "%").Replace("\\\\$", "$").Replace("\\\\`", "`").Replace("\\\\\"", "\"").Replace("\\\\\\\\", "\\"); }
+            try { if (!File.Exists(file)) return null; string t = File.ReadAllText(file); if (!t.Contains("X-NowApp=true")) return null; var m = System.Text.RegularExpressions.Regex.Match(t, "(?m)^Exec=(?:env APPIMAGE_EXTRACT_AND_RUN=1 )?(?:\"((?:[^\"\\\\]|\\\\.)*)\"|(/[^\\s\"]+))"); if (!m.Success) return null; if (m.Groups[2].Success) return m.Groups[2].Value.Replace("%%", "%"); string q = m.Groups[1].Value; return q.Replace("%%", "%").Replace("\\\\$", "$").Replace("\\\\`", "`").Replace("\\\\\"", "\"").Replace("\\\\\\\\", "\\"); }
             catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; }
         }
         const string Mark = "#!/bin/sh\n# NowApps\n";

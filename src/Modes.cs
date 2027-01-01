@@ -29,11 +29,13 @@ namespace MapNow
 
         /// <summary>지금 창의 모드</summary>
         public static Mode Now = Command;
-        /// <summary>켤 때 들어갈 곳: search · mv · command · ask(물어보기) · last(마지막에 쓴 것). 정한 적이 없으면 예전 그대로 command</summary>
-        public static string Start { get => Kit.Get("mode.start", "command"); set => Kit.Set("mode.start", value); }
+        /// <summary>켤 때 들어갈 곳: search · mv · command · ask(물어보기) · last(마지막에 쓴 것). 정한 적이 없으면 last</summary>
+        public static string Start { get => Kit.Get("mode.start", "last"); set => Kit.Set("mode.start", value); }
         /// <summary>모드를 고르는 물음을 본 적이 있음</summary>
         public static bool Asked { get => Kit.GetBool("mode.asked", false); set => Kit.Set("mode.asked", value); }
-        public static Mode Last { get => Of(Kit.Get("mode.last", "")) ?? Command; set { if (!DevShot.On) Kit.Set("mode.last", value.Id); } }
+        public static Mode Last { get => Of(Kit.Get("mode.last", "")) ?? Command; set { if (!DevShot.On && Kit.Get("mode.last", "") != value.Id) Kit.Set("mode.last", value.Id); } }
+        /// <summary>1.12.0 에서 한 번: 처음 물음이 적어 둔 기본값(늘 SwiftCommand)을 '마지막에 쓰던 모드' 로. 늘 SwiftCommand 만 쓰던 사람에게는 달라지는 것이 없음. 다른 모드 · 묻기로 정해 둔 것은 그대로</summary>
+        public static void Migrate() { if (Kit.GetBool("mode.v12", false)) return; if (Kit.Get("mode.start", "") == "command") Kit.Set("mode.start", null); Kit.Set("mode.v12", true); }
         /// <summary>켤 때 들어갈 모드 (물어봐야 하면 null)</summary>
         public static Mode AtStart() => Start == "ask" ? null : Start == "last" ? Last : Of(Start) ?? Command;
 

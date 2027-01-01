@@ -52,15 +52,6 @@ namespace MapNow
             }
             finally { Kit.Set("fm.favs", fav); Kit.Set("fm.recent", rec); }
         }
-        static void T_Ex2Target()
-        {
-            const string C = @"Software\Classes\", exe = @"C:\앱\SwiftHaul.exe"; string Cm(MemReg r) => r.Get(C + @"Directory\shell\swifthaul\command", "") + " / " + r.Get(C + @"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command", ""); try
-            {
-                var r = new MemReg(); FolderHandler.Store = r; r.Set(C + @"Directory\shell", "", "other"); string was = r.ToString(); Eq("기본은 SwiftExplorer, 꺼짐", FolderHandler.Target.Id + FolderHandler.FoldersOn, "exploreFalse"); FolderHandler.SetFolders(true, exe); FolderHandler.SetWinE(true, exe); Eq("SwiftExplorer 로", Cm(r), $"\"{exe}\" --explore \"%1\" / \"{exe}\" --explore"); FolderHandler.SetTarget(Modes.Command, exe); Eq("SwiftCommand 로 바꿈", Cm(r) + FolderHandler.Target.Id, $"\"{exe}\" open \"%1\" / \"{exe}\" --commandcommand"); Kit.Set("fm.openwith", null); Eq("앞 버전에서 켠 것은 그대로 SwiftCommand", FolderHandler.Target.Id, "command"); FolderHandler.Sync(@"D:\새\SwiftHaul.exe"); Eq("옮겨도 여는 곳은 그대로", Cm(r).Contains("open \"%1\"") && Cm(r).Contains("D:\\새"), true); FolderHandler.SetTarget(Modes.Explorer, exe); FolderHandler.SetTarget(Modes.Command, exe); FolderHandler.Remove(); Eq("몇 번을 바꿔도 끄면 처음과 같음", r.ToString(), was);
-                FolderHandler.SetTarget(Modes.Explorer, exe); Eq("꺼진 채로 고르기만 하면 아무것도 적지 않음", r.ToString(), was);
-            }
-            finally { FolderHandler.Store = null; Kit.Set("fm.openwith", null); }
-        }
         static void T_Ex2Compare()
         {
             string d = Dir_("비교"), a = d + @"\가", b = d + @"\나"; F_(a + @"\같음.txt", "1"); F_(b + @"\같음.txt", "1"); F_(a + @"\하나.txt", "1"); F_(a + @"\새것.txt", "22"); F_(b + @"\새것.txt", "1"); var t0 = new DateTime(2026, 1, 1); foreach (var p in new[] { a + @"\같음.txt", b + @"\같음.txt", b + @"\새것.txt" }) File.SetLastWriteTime(p, t0); FmState.Hold = true; using (var f = new Form { Size = new Size(1100, 700), StartPosition = FormStartPosition.Manual, Location = new Point(-9000, -9000) }) try
