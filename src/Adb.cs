@@ -483,6 +483,7 @@ namespace MapNow
         static void Clear(Job job, string serial, string par, List<(string rel, long size, long mtime)> got, IEnumerable<string> tops, string dest)
         {
             var now = Remote(serial, par, tops.Select(p => p.Substring(p.LastIndexOf('/') + 1))); var go = got.Where(g => now.TryGetValue(g.rel, out var r) && r == (g.size, g.mtime) && new FileInfo(Path.Combine(dest, g.rel.Replace('/', '\\'))) is var f && f.Exists && f.Length == g.size).Select(g => g.rel).ToList();
+            { var loc = go.ToDictionary(r => r, r => Path.Combine(dest, r.Replace('/', '\\'))); var bad = Safe.Flush(loc.Values.ToList(), Safe.Journaled(dest)); foreach (var r in go.Where(r => bad.ContainsKey(loc[r])).ToList()) { go.Remove(r); lock (job.Failed) job.Failed.Add(new FileItem { Src = par + "/" + r, Error = I18n.T("복사본이 디스크에 다 적혔는지 확인되지 않아, 원본을 지우지 않고 남겨 두었습니다") }); } }
             var sb = new StringBuilder(); void Send() { if (sb.Length > 0) Sh(serial, "cd " + Q(par) + " && rm -f --" + sb, out _, 300000); sb.Clear(); } foreach (var r in go) { job.Wait(); if (sb.Length + r.Length > 12000) Send(); sb.Append(' ').Append(Q(r)); } Send();
             bool left = false; foreach (var p in tops) { Sh(serial, "[ -d " + Q(p) + " ] && find " + Q(p) + " -depth -type d -exec rmdir {} \\; 2>/dev/null; [ -e " + Q(p) + " ] && echo LEFT", out string o, 300000); left |= o.Contains("LEFT"); }
             if (left) lock (job.Notes) job.Notes.Add(I18n.T("그 사이 새로 넣거나 고친 것 · 연결(정션)은 원본 폴더에 그대로 남겨 두었습니다."));
@@ -599,14 +600,14 @@ namespace MapNow
                 longName = null;
                 if (type == 'L' || type == 'x')
                 {
-                    var data = new byte[size]; Full(s, data, (int)size); Skip(s, (512 - size % 512) % 512);
+                    if (size < 0 || size > 1 << 20) throw new InvalidDataException(I18n.T("기기가 보낸 이름이 너무 깁니다")); var data = new byte[size]; Full(s, data, (int)size); Skip(s, (512 - size % 512) % 512);
                     string txt = Encoding.UTF8.GetString(data);
                     if (type == 'L') longName = txt.TrimEnd('\0');
                     else foreach (var line in txt.Split('\n')) { int sp = line.IndexOf(' '); if (sp > 0 && line.Substring(sp + 1).StartsWith("path=")) longName = line.Substring(sp + 6); }
                     continue;
                 }
-                string local = Path.GetFullPath(Path.Combine(dest, name.TrimEnd('/').Replace('/', '\\')));
-                bool safe = local.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+                string local = null; try { local = Path.GetFullPath(Path.Combine(dest, name.TrimEnd('/').Replace('/', '\\'))); } catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is IOException) { }
+                bool safe = local != null && local.StartsWith(root, StringComparison.OrdinalIgnoreCase) && name.IndexOf(':') < 0;   // ':' 은 숨은 데이터 흐름이 됨
                 if (type == '5') { if (safe) Directory.CreateDirectory(local); continue; }
                 if (type != '0' && type != '\0' && type != '7') { Skip(s, size + (512 - size % 512) % 512); continue; }
                 job.Wait();

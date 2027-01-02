@@ -55,6 +55,13 @@
 - **폴더처럼 여는 것**: 압축 파일 · SFTP / FTP / FTPS / WebDAV · 휴대폰(MTP · ADB) · 레지스트리 · 모음
 - **도구**: 찾기 · 같은 파일 · 두 폴더 맞추기 · 두 파일 비교 · 체크섬 · 나누기 / 합치기 · 권한 · 링크 · 글 / 그림 / 소리 도구 · 내 명령(프로그램 · PowerShell)
 
+## 공간 — 무엇이 채우는지, 어디로 옮길지
+![공간](docs/img/space-light.png)
+
+- 드라이브를 훑어 큰 폴더와 큰 파일부터 보여 주고, 그대로 둘 것 · 지워도 되는 것 · 옮길 수 있는 것을 알려 줍니다 (읽기만 함)
+- **자리 남기고 옮기기**: 폴더를 다른 드라이브로 옮기고 앞의 자리에 연결을 남깁니다. 프로그램은 그대로 쓰고, 언제든 도로 가져옵니다
+- 전원이 나가거나 드라이브가 빠져 멈춘 작업은 **이어서 하기**. 원본은 복사본이 디스크에 다 적힌 뒤에만 지웁니다
+
 ## 탐색기 대신 쓰기
 설정 › **Windows 탐색기 대신 쓰기**. 모두 꺼진 것이 기본이고, 내 계정(HKCU)에만, 관리자 권한 없이. 켜기 전에 바뀌는 값을 그대로 보여 줍니다.
 | | |
@@ -136,6 +143,10 @@ swifthaul find "회의 ext:hwp;pdf dm:thismonth" -s time -desc -n 20
 swifthaul find "size:>1gb" -export D:\큰것.csv
 swifthaul start search | mv | command | bar
 swifthaul disk D:\ E:\
+swifthaul space C:\ -n 20
+swifthaul relocate "C:\게임\이름" D:\옮긴
+swifthaul relocate --list | --back "C:\게임\이름"
+swifthaul resume
 swifthaul devices
 swifthaul copy D:\게임 adb:/storage/6FA6-92B2/ROMs --streams 8
 swifthaul copy D:\음악 "mtp:Galaxy S24\내부 저장공간\Music" 
@@ -167,6 +178,8 @@ swifthaul shell dragdrop on | off
 
 ## English
 SwiftHaul has four modes in one window (buttons at the top, Alt+1 · 2 · 3 · 4): **SwiftSearch** finds files by name on every drive while you type, **SwiftMV** copies and moves, **SwiftCommand** is the two-pane file manager, **SwiftExplorer** looks like the ordinary Explorer with tabs, split view and tabs you can pull out into windows. SwiftCommand can also look like Explorer (one pane with a folder tree), has undo and redo for everything it does, opens the Recycle Bin like a folder, groups files and shows picture, music and document details. SwiftSearch understands Everything's search language, follows changes live, opens with a hotkey as a window or as a bar near the top of the screen (which also starts programs and does sums), can line up the matching letters of every result right below what you type (look B), and indexes either without any rights or, with one administrator prompt, through a small read-only service that also covers folders you can't open yourself.
+
+**Space** shows what fills a drive and what can be moved or deleted. **Move and leave a link** moves a large folder to another drive while programs keep using the old path; bring it back any time. Jobs that stopped at a power cut or a removed drive can be continued, and originals are deleted only after the copy has reached the disk.
 
 SwiftHaul is also a two-pane file manager: Places on the left, two panes with a copy/move bridge between them, and a shelf with preview, log, jobs and a command line. Press Ctrl+Shift+P to find any command. Archives, SFTP/FTP/WebDAV servers, phones and the registry open like folders, with bulk rename, search, duplicates, folder sync, compare, checksums, a viewer and an editor built in.
 

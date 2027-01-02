@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.13.0 (2027-01-02) — 무엇이 채우는지 보고, 자리 남기고 옮기기 · See what fills a drive, move folders and leave a link
+**새로 생긴 것**
+- **자리 남기고 옮기기**: 큰 폴더를 다른 드라이브로 옮기고 앞의 자리에는 연결을 남깁니다. 프로그램은 앞의 경로 그대로 쓰고, '공간 › 옮겨 둔 폴더' 에서 언제든 도로 가져옵니다. 다시 읽어 확인하고 양쪽을 견준 뒤에만 원본을 지우며, 도중에 꺼져도 다음에 켤 때 마무리하거나 제자리로 되돌립니다. Windows 폴더 · 문서 같은 특별한 폴더 · OneDrive 폴더는 옮기지 않고 까닭을 알려 줍니다
+- **공간** (SwiftMV): 드라이브를 무엇이 채우는지 큰 폴더와 큰 파일부터 보여 주고, 그대로 둘 것 · 지워도 다시 생기는 것 · 옮길 수 있는 것을 알려 줍니다. 보는 것은 읽기만 하고, 지우는 것은 휴지통으로 갑니다
+- **이어서 하기**: 전원이 나가거나, 앱이 꺼지거나, 드라이브가 빠져 멈춘 복사 · 이동을 다음에 이어서 합니다. 다 옮긴 것은 내용을 견줘 건너뛰고, 쓰다 만 것만 다시 씁니다
+- **남겨 둘 공간**: Windows 드라이브에 늘 남겨 둘 크기를 정합니다 (기본 2 GB, 설정 › 기본값). 모자라면 디스크를 채우기 전에 묻고, 도중에 가득 차면 비운 뒤 그 파일부터 이어서 합니다
+- **수상한 이름**: 문서처럼 보이는 프로그램(`견적서.pdf.exe`), 글자 방향을 뒤집어 확장자를 숨긴 이름은 눈에 보이게 그리고 열기 전에 묻습니다
+- 작업 결과를 글이나 표(CSV)로 저장. 명령 줄: `space` · `relocate` · `resume` · `--keep-free` · `--report`
+
+**고친 것**
+- **다른 드라이브로 옮길 때 복사본이 디스크에 다 적힌 것을 확인한 뒤에만 원본을 지웁니다.** 전에는 바로 지워서, 그 순간 전원이 나가거나 USB 를 뽑으면 파일을 잃을 수 있었습니다. 서버 · 휴대폰 · 압축 파일에서 옮길 때도 같습니다
+- 권한(ACL) 복사를 켜도 권한이 복사되지 않던 것
+- 드라이브가 빠지면 남은 파일을 하나씩 실패시키지 않고 바로 멈춥니다
+- 압축 풀기: 인터넷에서 받은 표시를 풀어낸 파일에도 붙이고, 적힌 것보다 많이 나오거나 드라이브보다 큰 것은 디스크를 채우기 전에 멈추고, 안에 든 연결이 가리키는 폴더의 파일은 건드리지 않습니다. `./` 로 시작하는 tar 에서 하나만 꺼내지 못하던 것도 고쳤습니다
+- 서버 · 압축 파일 안의 이름이 일부러 꾸민 것이어도 고른 폴더 밖에는 저장하지 않습니다
+- 모음 · 탭 · 서버 목록 · 내 명령을 저장하다가 디스크가 가득 차거나 꺼져도 앞의 목록이 남습니다
+- '바뀐 것만' 복사에서 이미 있는 파일까지 셈해 공간이 모자란다고 묻던 것
+- **영어 화면에서 이름 칸에 미리 채워진 한글 이름이 화면 글과 같으면 영어로 바뀌어 저장되던 것** (예: 새 폴더 창의 '휴지통' 이 'Recycle Bin' 으로)
+- 영어 화면에서 경로 속의 한글 폴더 이름이 영어로 바뀌어 보이던 것
+
+**리눅스**
+- 위의 새 기능이 모두 들어갔습니다 (앞의 자리에는 심볼릭 링크를 남김). 드라이브가 빠졌을 때 · 모자란 공간 · 꾸민 이름도 같습니다
+
+---
+**New**
+- **Move and leave a link**: moves a large folder to another drive and leaves a link in its place. Programs keep using the old path, and you bring it back any time under Space › Moved folders. The original is deleted only after the copy was read back and both sides were compared; if the power fails on the way, the next start finishes the move or puts the folder back. Windows folders, special folders such as Documents, and OneDrive folders are not moved, and you are told why
+- **Space** (SwiftMV): shows what fills a drive, largest folders and files first, and says what to leave alone, what comes back by itself and what can be moved. Looking changes nothing; deleting goes to the Recycle Bin
+- **Continue**: copies and moves that stopped at a power cut, a closed app or a removed drive go on next time. Finished files are compared and skipped, only half-written ones are written again
+- **Space to keep free**: choose how much always stays free on the Windows drive (2 GB at first, Settings › Defaults). You are asked before the disk fills up; if it does fill up, make room and go on from that file
+- **Suspicious names**: programs that look like documents (`quote.pdf.exe`) and names that hide their ending by reversing the writing direction are shown as they are, and you are asked before opening them
+- Save the result of a job as text or a table (CSV). Command line: `space`, `relocate`, `resume`, `--keep-free`, `--report`
+
+**Fixed**
+- **Moving to another drive deletes the original only after the copy has reached the disk.** It was deleted right away, so a power cut or a pulled USB drive at that moment could lose files. The same now holds for moves from servers, phones and archives
+- "Copy permissions (ACL)" did not copy any permissions
+- When a drive disappears, the job stops at once instead of failing every remaining file
+- Extracting: files get the archive's "downloaded from the internet" mark; an archive that unpacks to more than it says, or to more than the drive holds, stops before the disk fills up; files in folders that links inside an archive point to are left alone. Taking single files out of a tar whose names start with `./` works
+- Made-up names on a server or in an archive can't save anything outside the folder you chose
+- If the disk is full or the power fails while collections, tabs, servers or your own commands are saved, the previous list stays
+- "Only changed" copies counted files that were already there and warned about missing space
+- **In English, a Korean name already filled into a name box was saved translated if it matched a word of the interface** (the new-folder box turned "휴지통" into "Recycle Bin")
+- In English, Korean folder names inside paths were shown translated
+
+**Linux**
+- All of the above is in the Linux version too (a symbolic link is left behind)
+
 ## 1.12.1 (2027-01-01) — 내 명령의 안전 · Safer own commands
 - **직접 만든 명령에 파일 이름을 넣을 때의 보안 문제를 고쳤습니다.** 휴대폰 · 서버 · 압축 파일 · 내려받은 파일의 이름이 일부러 꾸민 것이면, 그 이름의 일부가 프로그램의 옵션이나 명령으로 읽힐 수 있었습니다. 직접 만든 명령의 `{file}` `{files}` `{name}` … 과 '이름을 명령 줄에 넣기' 에만 해당합니다. 이제 이름은 무엇이 들어 있어도 이름 하나로만 전해집니다
 - 이름에 따옴표나 줄바꿈이 들어 있으면 (Windows 파일에는 있을 수 없음) 명령 프롬프트로 넘기지 않고 알려 줍니다

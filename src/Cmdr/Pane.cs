@@ -47,7 +47,7 @@ namespace MapNow
         }
         public object Snapshot() => MiniJson.O("a", Tabs[0].Select(t => t.Save()).ToList(), "b", Tabs[1].Select(t => t.Save()).ToList(), "ca", (double)Cur[0], "cb", (double)Cur[1], "active", (double)Active, "split", Split, "link", Linked, "dual", Dual, "stacked", Stacked, "places", Places, "one", One, "dock", (double)Dock, "dockh", (double)DockH);
         public void Restore(object j) => Read(j);
-        public void Save() { if (Hold || DevShot.On) return; if (Saver != null) { Saver(); return; } if (this != Main) return; try { File.WriteAllText(FilePath, MiniJson.Write(Snapshot()), new System.Text.UTF8Encoding(false)); } catch { } }
+        public void Save() { if (Hold || DevShot.On) return; if (Saver != null) { Saver(); return; } if (this != Main) return; try { Safe.Write(FilePath, MiniJson.Write(Snapshot()), null, false); } catch { } }
     }
 
     /// <summary>폴더마다 보기 · 정렬 · 묶기를 기억 (바꾼 폴더만, 가장 최근 500곳)</summary>

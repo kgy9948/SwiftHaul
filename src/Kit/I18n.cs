@@ -129,6 +129,7 @@ public static class I18n
         lock (Lock) return Exact.TryGetValue(s, out var e) ? e : Exact.TryGetValue(s.Trim(), out e) ? e : s;
     }
 
+    static readonly Regex PathRe = new Regex(@"(?:(?<![A-Za-z])[A-Za-z]:\\|\\\\)[^\r\n""]*?(?=  | · | → |[\r\n""]|$)", RegexOptions.Compiled);
     static string Find(string s, int depth)
     {
         if (Exact.TryGetValue(s, out var e)) return e;
@@ -148,14 +149,15 @@ public static class I18n
                     return Hangul.IsMatch(g.Value) ? Find(g.Value, depth + 1) : g.Value;
                 });
             }
-        // 아는 조각만 바꾸기 (긴 것부터)
-        string r = s;
+        // 아는 조각만 바꾸기 (긴 것부터). 경로 속의 이름은 그대로 (폴더 이름이 바뀌어 보이지 않게)
+        List<string> keep = null; string r = PathRe.Replace(s, m => { (keep ?? (keep = new List<string>())).Add(m.Value); return ((char)(0xE000 + System.Math.Min(keep.Count - 1, 200))).ToString(); });
         foreach (var (ko, en) in Frags)
         {
             if (r.IndexOf(ko, System.StringComparison.Ordinal) < 0) continue;
             r = r.Replace(ko, en);
             if (!Hangul.IsMatch(r)) break;
         }
+        if (keep != null && keep.Count <= 200) for (int i = 0; i < keep.Count; i++) r = r.Replace(((char)(0xE000 + i)).ToString(), keep[i]); else if (keep != null) return s;
         return r;
     }
 
@@ -177,7 +179,7 @@ public static class I18n
 
     static void Fix(Control c)
     {
-        if (_busy || c is TextBoxBase || c is ToolStrip) return;
+        if (_busy || c is TextBoxBase || c is ToolStrip || c is NowKit.UI.TInput || c.Tag as string == "raw") return;   // 사용자가 적는 칸 · 사용자의 자료(Tag = "raw")는 옮기지 않음
         if (c is ComboBox cb && cb.DropDownStyle != ComboBoxStyle.DropDownList) return;
         string t = c.Text;
         if (string.IsNullOrEmpty(t) || !Hangul.IsMatch(t)) return;

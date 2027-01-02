@@ -82,7 +82,7 @@ namespace MapNow
         }
 
         // ── 열기 · 이름 · 새로 ──
-        public void Open(Entry e) { if (e == null) return; if (InTrash) { _x.Do_.Restore(this); return; } if (e.Dir) { Go(e.Path); return; } _x.W.Safe(async () => { if (!await _x.Reach(e.Path)) return; if (e.St.IsLink && await Folder.Behind(() => Nix.Stat(e.Path, true)) == null) { _x.W.Toast(I18n.F("가리키는 것이 없는 링크입니다: {0}", Sys.LinkText(e.Path))); return; } if (!e.St.IsReg && !e.St.IsLink) return; RunLog.Load(); RunLog.Ran(e.Path); RunLog.Changed(); Kit.Open(e.Path); }); }
+        public void Open(Entry e) { if (e == null) return; if (InTrash) { _x.Do_.Restore(this); return; } if (e.Dir) { Go(e.Path); return; } _x.W.Safe(async () => { if (!await _x.Reach(e.Path)) return; if (e.St.IsLink && await Folder.Behind(() => Nix.Stat(e.Path, true)) == null) { _x.W.Toast(I18n.F("가리키는 것이 없는 링크입니다: {0}", Sys.LinkText(e.Path))); return; } if (!e.St.IsReg && !e.St.IsLink) return; RunLog.Load(); RunLog.Ran(e.Path); RunLog.Changed(); _x.W.OpenFile(e.Path); }); }
         void Named(Entry e, string n) => _x.W.Safe(async () => { string d = Loc; if (!await _x.Reach(d)) return; string at = await Folder.Behind(() => Ops.Rename(e.Path, n)); if (Loc == d) { _want = at; Load(false); } });
         /// <summary>묻지 않고 바로 만들고, 그 자리에서 이름을 적음</summary>
         public void Make(bool dir) => _x.W.Safe(async () => { if (InTrash) return; string d = Loc; if (!await _x.Reach(d)) return; string at = await Folder.Behind(() => { string n = I18n.T(dir ? "새 폴더" : "새 파일.txt"), p = Path.Combine(d, n); if (Nix.Stat(p) != null) n = Path.GetFileName(Engine.Unique(p)); return dir ? Ops.Mkdir(d, n) : Ops.NewFile(d, n); }); if (Loc != d) return; if (_filter.Length > 0) { _filter = ""; _x.Moved(this); } _name = at; Load(false); });

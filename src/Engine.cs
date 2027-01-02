@@ -47,6 +47,10 @@ namespace MapNow
         public List<string> Exclude = new List<string>();
         /// <summary>미리 정한 할 일 (대상 경로마다). 있으면: 계획과 달라진 자리 · 계획에 없던 겹침은 묻지 않고 둘 다 남김</summary>
         public Dictionary<string, Clash> Plan;
+        /// <summary>중단됐던 작업을 이어서 할 때: 처음 시작한 때 (UTC)</summary>
+        public DateTime? Again;
+        /// <summary>대상 드라이브에 남겨 둘 공간 (바이트, -1 = 설정대로)</summary>
+        public long KeepFree = -1;
         /// <summary>새로 만든 작업에 붙이는 이름 (화면용)</summary>
         public string Title;
 
@@ -88,6 +92,8 @@ namespace MapNow
         public long TotalFiles, TotalBytes, DoneFiles, DoneBytes, CopiedBytes, Work, SkippedFiles, Renamed;
         public volatile bool ScanDone;
         public volatile string Current, Message, Plan;
+        /// <summary>드라이브가 빠져 멈춤 · 기록해 두고 끝남(다음에 이어 하기) · 기록할 작업인지</summary>
+        public volatile bool Lost, Later; public bool Logged; public readonly string Tag = Guid.NewGuid().ToString("N").Substring(0, 8); internal int TempNo;
         public readonly List<FileItem> Failed = new List<FileItem>();
         public readonly List<string> Notes = new List<string>(); public readonly Trace Trace = new Trace();
         public DateTime Started, Ended;
@@ -134,7 +140,7 @@ namespace MapNow
         public static IDisposable Begin() { if (Interlocked.Increment(ref _n) == 1) SetPriorityClass(GetCurrentProcess(), 0x00100000); return new Scope(); }
     }
 
-    public static unsafe class Engine
+    public static unsafe partial class Engine
     {
         /// <summary>이 크기 이상은 큰 파일 파이프라인 (무버퍼)</summary>
         public const long BigFile = 8L << 20;
@@ -172,7 +178,7 @@ namespace MapNow
         public static void Run(Job job)
         {
             var s = job.Spec;
-            job.Started = DateTime.Now;
+            job.Started = DateTime.Now; job.Logged = true;
             job.State = JobState.Running;
             job.RunClock(true);
             Native.SetThreadExecutionState(Native.ES_CONTINUOUS | Native.ES_SYSTEM_REQUIRED);   // 작업 중 절전 막기
@@ -185,15 +191,16 @@ namespace MapNow
                 Execute(job);
                 job.State = job.Canceled ? JobState.Canceled : job.Failed.Count > 0 ? JobState.Failed : JobState.Done;
             }
-            catch (OperationCanceledException) { job.State = JobState.Canceled; }
+            catch (OperationCanceledException) { job.State = job.Lost ? JobState.Failed : JobState.Canceled; }
             catch (Exception ex)
             {
                 Kit.Log("작업 실패: " + ex);
                 job.Message = ex.Message;
-                job.State = job.Canceled ? JobState.Canceled : JobState.Failed;
+                job.State = job.Canceled && !job.Lost ? JobState.Canceled : JobState.Failed;
             }
             finally
             {
+                Unfinished.End(job);
                 job.RunClock(false);
                 quiet?.Dispose();
                 job.Ended = DateTime.Now;
@@ -247,6 +254,7 @@ namespace MapNow
             public Conflict? AllChoice;
             public Func<string, bool> Excluded = n => false;
             public bool Fat32;
+            public Settle Settle; public Room Room; public long NameOnly; public int FullAsked; public readonly object FullLock = new object(); public string[] Roots; public readonly Stopwatch Looked = new Stopwatch();
             /// <summary>같은 이름의 원본이 여럿이면: 이 작업이 이미 쓴 자리 (서로 덮어쓰지 않게)</summary>
             public System.Collections.Concurrent.ConcurrentDictionary<string, byte> Taken;
             /// <summary>원본을 다 읽지 못함 → 미러의 지우기를 하지 않음</summary>
@@ -328,6 +336,7 @@ namespace MapNow
             ctx.Q = new BlockingCollection<List<FileItem>>(new ConcurrentQueue<List<FileItem>>(), 20_000);
             if (int.TryParse(Environment.GetEnvironmentVariable("MAPNOW_BATCH"), out int bt) && bt > 0) ctx.Batch = bt;
             ctx.Big = new SemaphoreSlim(t.BigSlots);
+            bool copies = !walk.All(w => w.rename); if (copies) { ctx.Roots = walk.Select(w => Native.VolumeRoot(w.src)).Concat(new[] { Native.VolumeRoot(dest) }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(); ctx.Room = new Room { Dest = dest, Walk = walk, Reserve = ReserveOf(s, dest) }; if (s.Op == OpKind.Move) ctx.Settle = new Settle(ctx, dest); if (job.Logged) Unfinished.Begin(job, srcs, dest); }
 
             // ── 훑기 (복사와 동시에) ──
             Exception scanErr = null;
@@ -341,16 +350,9 @@ namespace MapNow
                 // 공간 확인 (다 훑은 뒤)
                 try
                 {
-                    if (scanErr == null && !job.Canceled && !walk.All(w => w.rename))
-                    {
-                        long need = job.TotalBytes - job.DoneBytes, free = Native.FreeSpace(dest);
-                        if (free >= 0 && need > free + (64L << 20))
-                        {
-                            string m = I18n.F("대상 디스크 공간이 모자랄 수 있습니다. 남은 복사 {0}, 남은 공간 {1}. 계속할까요?", Kit.Size(need), Kit.Size(free));
-                            if (job.Confirm == null || !job.Confirm(job, m)) { job.Message = I18n.T("공간이 부족해 멈췄습니다."); job.Cancel(); }
-                        }
-                    }
+                    if (scanErr == null && !job.Canceled && ctx.Room != null) Decide(ctx);
                 }
+                catch (OperationCanceledException) { }
                 catch (Exception ex) { Kit.Log("공간 확인 실패: " + ex.Message); }
             }) { IsBackground = true, Name = "scan" };
             scanner.Start();
@@ -374,6 +376,7 @@ namespace MapNow
                 th.Start(); workers.Add(th);
             }
             foreach (var w in workers) w.Join();
+            ctx.Settle?.Done();   // 멈췄어도 이미 다 쓴 것은 마무리
             scanner.Join();
             if (fatal != null) throw fatal;
             if (scanErr != null) throw scanErr;
@@ -501,7 +504,7 @@ namespace MapNow
         {
             var it = new FileItem { Src = src, Dst = dst, Size = ((long)d.SizeHigh << 32) | d.SizeLow, Attr = d.Attr, Created = d.Created, Accessed = d.Accessed, Written = d.Written, Rename = rename, Fresh = fresh && !rename };
             Interlocked.Increment(ref c.Job.TotalFiles);
-            Interlocked.Add(ref c.Job.TotalBytes, it.Size);
+            Interlocked.Add(ref c.Job.TotalBytes, it.Size); if (rename) Interlocked.Add(ref c.NameOnly, it.Size);
             if (pend == null || it.Size >= BigFile) { c.Q.Add(new List<FileItem> { it }, c.Job.Cts.Token); return; }
             pend.Add(it);
             if (pend.Count >= c.Batch) Flush(c, pend);
@@ -532,13 +535,15 @@ namespace MapNow
             else if (c.Taken != null && !c.Taken.TryAdd(dst, 0)) dst = c.Free(dst);   // 이 작업이 방금 쓴 자리: 어떤 규칙이든 둘 다 남김
             else if (!it.Fresh && Native.Stat(dst, out var da))
             {
-                var ch = Resolve(c, it, dst, da);
+                var had = c.S.Again != null && !it.Rename && !Native.IsLink(it.Src) ? Before(c, it, dst, da) : Had.Other;
+                if (had == Had.Done) { Skip(job, it); if (c.Settle != null && Native.Stat(it.Src, out var w0)) { c.Settle.Add(it, dst, w0); job.Trace.Twin(); } return; }
+                var ch = had == Had.Torn ? ConflictChoice.Overwrite : Resolve(c, it, dst, da);
                 if (ch == ConflictChoice.Cancel) { job.Cancel(); job.Wait(); }
                 if (ch == ConflictChoice.Skip) 
                 {
                     // 이미 옮겨져 있음: 내용까지 같을 때만 원본을 지움. 먼저 보기에서 '그대로 둠' 을 고른 것은 원본도 그대로
                     Skip(job, it); if (c.S.Op != OpKind.Move || c.S.Plan != null || c.S.Conflict != Conflict.Changed || !SameFile(it, da) || Native.SameId(it.Src, dst)) return;
-                    if (SameBytes(c, it, dst)) { DeleteSource(job, it); job.Trace.Twin(); } else lock (job.Notes) job.Notes.Add(I18n.F("크기와 시각은 같지만 내용까지 같은지 확인되지 않아 원본을 남겨 두었습니다: {0}", it.Src)); return;
+                    if (SameBytes(c, it, dst) && Native.Stat(it.Src, out var w1)) { if (c.Settle != null) c.Settle.Add(it, dst, w1); else DeleteSource(job, it); job.Trace.Twin(); } else lock (job.Notes) job.Notes.Add(I18n.F("크기와 시각은 같지만 내용까지 같은지 확인되지 않아 원본을 남겨 두었습니다: {0}", it.Src)); return;
                 }
                 if (ch == ConflictChoice.Rename) dst = c.Free(dst);
                 else { if (Native.SameId(it.Src, dst)) { Skip(job, it); lock (job.Notes) job.Notes.Add(I18n.F("원본과 대상이 디스크의 같은 파일이라 그대로 둠: {0}", dst)); return; } over = true; }
@@ -561,6 +566,7 @@ namespace MapNow
                         Interlocked.Increment(ref job.DoneFiles); Interlocked.Increment(ref job.Renamed); job.Trace.Move(it.Src, dst, over);
                         return;
                     }
+                    Gate(c, it); if (FaultHook != null && FaultHook(dst) is int fk && fk != 0) throw Native.Err(I18n.T("쓰기 실패"), dst, fk);
                     if (mv && !Native.Stat(it.Src, out was)) throw Native.Err(I18n.T("원본을 열지 못함"), it.Src);
                     if (it.Size >= BigFile && (it.Attr & (Native.A_ENCRYPTED | Native.A_REPARSE)) == 0 && !UseCopyFile)
                     {
@@ -577,7 +583,7 @@ namespace MapNow
                     else if (over)
                     {
                         // 덮어쓰기: 옆에 다 쓴 뒤 바꿔치기 (중간에 실패해도 옛 파일이 남음)
-                        string tmp = Temp(dst); try { CopySmall(c, it, tmp, buf, ref counted); KeepAcl(c, dst, tmp); Place(tmp, dst, true); tmp = null; } finally { if (tmp != null) { Native.SetFileAttributesW(Native.L(tmp), Native.A_NORMAL); Native.DeleteFileW(Native.L(tmp)); } }
+                        string tmp = Temp(c, dst); try { CopySmall(c, it, tmp, buf, ref counted); KeepAcl(c, dst, tmp); Place(tmp, dst, true); tmp = null; } finally { if (tmp != null) { Native.SetFileAttributesW(Native.L(tmp), Native.A_NORMAL); Native.DeleteFileW(Native.L(tmp)); } }
                     }
                     else CopySmall(c, it, dst, buf, ref counted);
                     break;
@@ -595,6 +601,7 @@ namespace MapNow
                         job.Wait();
                         continue;
                     }
+                    if (IsFull(code) && !job.Canceled && AskFull(c, dst)) { attempt--; continue; } if (!job.Canceled) Alive(c); job.Wait();
                     it.Error = ex.Message;
                     lock (job.Failed) job.Failed.Add(it);
                     Interlocked.Add(ref job.DoneBytes, it.Size); Interlocked.Add(ref job.Work, it.Size * (c.S.Verify ? 2 : 1));
@@ -604,8 +611,7 @@ namespace MapNow
             Interlocked.Increment(ref job.DoneFiles); job.Trace.File(it.Src, dst, over);
             if (mv)
             {
-                if (Native.Stat(it.Src, out var now) && now.Written == was.Written && now.SizeLow == was.SizeLow && now.SizeHigh == was.SizeHigh) DeleteSource(job, it);
-                else lock (job.Failed) job.Failed.Add(new FileItem { Src = it.Src, Dst = dst, Error = I18n.T("복사하는 동안 원본이 바뀌어, 원본을 지우지 않고 남겨 두었습니다") });
+                c.Settle.Add(it, dst, was);   // 바뀌었는지 · 디스크에 적혔는지 본 뒤에 원본을 지움
             }
         }
 
@@ -618,7 +624,7 @@ namespace MapNow
             throw Native.Err(I18n.T("이름 바꾸기 실패"), to, e);
         }
         /// <summary>쓰는 동안의 이름: 옆에, 긴 이름이어도 만들 수 있게 줄여서</summary>
-        static string Temp(string dst) { int i = dst.LastIndexOf('\\'); string n = dst.Substring(i + 1); if (n.Length > 200) n = n.Substring(0, char.IsHighSurrogate(n[199]) ? 199 : 200); return dst.Substring(0, i + 1) + n + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + ".mapnow~"; }
+        static string Temp(Ctx c, string dst) { int i = dst.LastIndexOf('\\'); string n = dst.Substring(i + 1); if (n.Length > 200) n = n.Substring(0, char.IsHighSurrogate(n[199]) ? 199 : 200); return dst.Substring(0, i + 1) + n + "." + c.Job.Tag + Interlocked.Increment(ref c.Job.TempNo).ToString("x") + ".mapnow~"; }
         /// <summary>덮어쓸 때 그 파일에 따로 준 권한은 그대로</summary>
         static void KeepAcl(Ctx c, string old, string tmp)
         {
@@ -770,8 +776,9 @@ namespace MapNow
             if (!c.S.Acl) return;
             try
             {
-                var sec = File.GetAccessControl(src, System.Security.AccessControl.AccessControlSections.Access);
-                File.SetAccessControl(dst, sec);
+                const System.Security.AccessControl.AccessControlSections A = System.Security.AccessControl.AccessControlSections.Access;   // 읽은 것을 그대로 주면 '바뀐 것 없음' 으로 여겨 아무것도 쓰지 않음 → 새로 담아서
+                if (Native.IsDir(src)) { var n = new System.Security.AccessControl.DirectorySecurity(); n.SetSecurityDescriptorBinaryForm(Directory.GetAccessControl(src, A).GetSecurityDescriptorBinaryForm(), A); Directory.SetAccessControl(dst, n); }
+                else { var n = new System.Security.AccessControl.FileSecurity(); n.SetSecurityDescriptorBinaryForm(File.GetAccessControl(src, A).GetSecurityDescriptorBinaryForm(), A); File.SetAccessControl(dst, n); }
             }
             catch (Exception ex) { lock (c.Job.Notes) if (c.Job.Notes.Count < 500) c.Job.Notes.Add(I18n.F("권한(ACL)을 옮기지 못함: {0} — {1}", src, ex.Message)); }
         }
@@ -840,7 +847,7 @@ namespace MapNow
         {
             var job = c.Job; var t = c.T;
             int chunk = t.Chunk, n = Math.Max(2, t.Chunks);
-            string dst = dst_, tmp = Temp(dst);
+            string dst = dst_, tmp = Temp(c, dst);
             var bufs = new IntPtr[n];
             IHasher hasher = c.S.Verify ? Hashes.New(c.S.HashKind) : null;
             long total = 0, cnt = 0;

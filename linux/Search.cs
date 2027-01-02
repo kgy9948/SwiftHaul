@@ -44,7 +44,7 @@ namespace MapNow.Find
             }
             Query show = Query.Parse(q, opt); if (q.IndexOfAny("\"|<>!*?:\\/".ToCharArray()) < 0) Add("startwith:" + q, 6000); Add(q, 20000); x.Lock.EnterReadLock(); try { return pick.OrderByDescending(p => p.Value).Take(max).Where(p => !x.IsDead(p.Key)).Select(p => Of(x, p.Key, show)).ToList(); } finally { x.Lock.ExitReadLock(); }
         }
-        public static void Open(Found f) { if (f.Open != null) { f.Open(); return; } RunLog.Ran(f.Path); RunLog.Changed(); if (f.Dir) MainWindow.I?.OpenFolder(f.Path); else Kit.Open(f.Path); }
+        public static void Open(Found f) { if (f.Open != null) { f.Open(); return; } RunLog.Ran(f.Path); RunLog.Changed(); if (f.Dir) MainWindow.I?.OpenFolder(f.Path); else if (MainWindow.I != null) MainWindow.I.OpenFile(f.Path); else Kit.Open(f.Path); }
         public static void Folder(Found f) { if (f.Path == null) return; RunLog.Ran(f.Path); if (MainWindow.I != null) { NowApp.ShowMain(); MainWindow.I.OpenFolder(f.Folder, f.Path); } else Kit.Reveal(f.Path); }
     }
 

@@ -195,8 +195,8 @@ namespace MapNow
                 if (job != null) { job.TotalFiles = r.Files; }
                 foreach (var i in items)
                 {
-                    string s = Path.Combine(tmp, Vfs.ArcInner(i.Path).Replace('/', '\\'));
-                    if (Native.Exists(s)) Merge(s, Path.Combine(dest, i.Name), job, file + " › " + Vfs.ArcInner(i.Path)); else Fail(job, file + " › " + Vfs.ArcInner(i.Path), new IOException(I18n.T("압축 파일에서 꺼내지 못했습니다")));   // 없는 것을 옮긴 셈 치고 원본에서 지우지 않게
+                    string s = ZipNow.Zip.SafeJoin(tmp, Vfs.ArcInner(i.Path)) ?? tmp + "\\?", to = ZipNow.Zip.SafeJoin(dest, i.Name) ?? throw new IOException(I18n.F("이 이름으로는 저장할 수 없습니다: {0}", i.Name));
+                    if (Native.Exists(s)) Merge(s, to, job, file + " › " + Vfs.ArcInner(i.Path)); else Fail(job, file + " › " + Vfs.ArcInner(i.Path), new IOException(I18n.T("압축 파일에서 꺼내지 못했습니다")));   // 없는 것을 옮긴 셈 치고 원본에서 지우지 않게
                 }
             }
             finally { try { Engine.DeleteTree(tmp); } catch { } }
@@ -207,7 +207,7 @@ namespace MapNow
         {
             if (Native.IsDir(src))
             {
-                if (!Native.Exists(dst)) { if (!Native.MoveFileExW(Native.L(src), Native.L(dst), 0)) throw Native.Err(null, dst); Count(dst); return; }
+                if (!Native.Exists(dst)) { if (!Native.MoveFileExW(Native.L(src), Native.L(dst), 0)) throw Native.Err(null, dst); Hold(); Count(dst); return; }
                 foreach (var d in Native.List(src).ToList()) Merge(src + "\\" + d.Name, dst + "\\" + d.Name, job, label + "/" + d.Name);
                 return;
             }
@@ -220,7 +220,8 @@ namespace MapNow
                 if (a == Act.Rename) dst = Engine.Unique(dst); else { over = true; Native.SetFileAttributesW(Native.L(dst), Native.A_NORMAL); }
             }
             if (!Native.MoveFileExW(Native.L(src), Native.L(dst), over ? Native.MOVEFILE_REPLACE_EXISTING : 0)) Fail(job, label, Native.Err(null, dst));
-            else if (job != null) Interlocked.Increment(ref job.DoneFiles);
+            else { Hold(); if (job != null) Interlocked.Increment(ref job.DoneFiles); }
+            void Hold() { if (job?.Spec.Op == OpKind.Move) Safe.FlushTree(dst); }   // 압축 파일에서 지우기 전에 디스크까지
             void Count(string d) { if (job != null) try { Interlocked.Add(ref job.DoneFiles, Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Count()); } catch { } }
         }
 
@@ -282,7 +283,7 @@ namespace MapNow
                 Directory.CreateDirectory(lp);
                 foreach (var c in Net.With(site, r => r.List(rp))) Walk(ClientNow.RPath.Join(rp, c.Name), ZipNow.Zip.SafeJoin(lp, c.Name), c.IsDir, c.Size, c.MTime == DateTime.MinValue ? default(DateTime) : c.MTime.ToLocalTime());
             }
-            foreach (var i in items) Walk(Vfs.NetPath(i.Path), Path.Combine(dest, i.Name), i.Dir, i.Size, i.Time);
+            foreach (var i in items) Walk(Vfs.NetPath(i.Path), ZipNow.Zip.SafeJoin(dest, i.Name) ?? throw new IOException(I18n.F("이 이름으로는 저장할 수 없습니다: {0}", i.Name)), i.Dir, i.Size, i.Time);
             if (job != null) job.ScanDone = true;
             Pool(job, site, files, (c, f) =>
             {
@@ -297,7 +298,7 @@ namespace MapNow
                 try
                 {
                     using (var fs = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 18)) c.Download(f.Remote, fs, 0, n => { got += n; Moved(job, n); }, ct);
-                    if (f.Time > new DateTime(1980, 1, 1)) File.SetLastWriteTime(part, f.Time);
+                    if (f.Time > new DateTime(1980, 1, 1)) File.SetLastWriteTime(part, f.Time); if (job?.Spec.Op == OpKind.Move) Safe.Flush(part);   // 서버의 원본을 지우기 전에 디스크까지
                     if (File.Exists(local)) File.SetAttributes(local, FileAttributes.Normal);
                     if (!Native.MoveFileExW(Native.L(part), Native.L(local), Native.MOVEFILE_REPLACE_EXISTING)) throw Native.Err(null, local);
                 }

@@ -164,7 +164,7 @@ namespace ZipNow
             if (!test) Directory.CreateDirectory(dest);
             var sb = new StringBuilder((test ? "-xvOf " : "-xvf ") + Q(path) + Pass(password));
             if (!test) sb.Append(" -C " + Q(dest));
-            if (names != null) foreach (var x in names) sb.Append(" " + Q(x));
+            if (names != null) { sb.Append(" --"); foreach (var x in names) sb.Append(" " + Q(x)); }   // -- 뒤는 이름일 뿐: 옵션처럼 생긴 이름이 옵션으로 읽히지 않게
             long n = 0;
             int code = Run(sb.ToString(), name => { n++; prog?.Invoke(n, Math.Max(1, total), name); }, ct, out var err);
             res.Files = n; res.Time = sw.Elapsed;
@@ -172,9 +172,10 @@ namespace ZipNow
             return res;
         }
 
-        /// <summary>이 이름들을 명령줄로 그대로 넘길 수 있는지 (ANSI 코드 페이지로 표현 가능)</summary>
+        /// <summary>이 이름들을 명령줄로 그대로 넘길 수 있는지 (ANSI 코드 페이지로 표현 가능, 따옴표 · 줄바꿈이 없고 옵션처럼 생기지 않음). 아니면 다 풀고 고른 것만 옮김</summary>
         public static bool AnsiSafe(IEnumerable<string> names)
         {
+            names = names.ToList(); if (names.Any(s => s.Length == 0 || s[0] == '-' || s[0] == '@' || s.IndexOfAny(new[] { '"', '\r', '\n', '\0' }) >= 0)) return false;
             var enc = Encoding.GetEncoding(Encoding.Default.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
             try { foreach (var s in names) enc.GetBytes(s); return true; } catch { return false; }
         }

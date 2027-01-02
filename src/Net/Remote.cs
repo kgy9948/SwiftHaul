@@ -189,7 +189,7 @@ namespace ClientNow
             var a = All.Select(s => (object)MiniJson.O("name", s.Name, "proto", s.Proto, "host", s.Host, "user", s.User, "path", s.Path, "local", s.LocalPath, "port", (double)s.Port,
                 "pass", s.SavePass ? s.PassEnc : "", "savePass", s.SavePass, "parallel", (double)s.Parallel, "link", s.Link, "key", s.KeyFile)).ToList();
             Directory.CreateDirectory(Kit.DataDir);
-            File.WriteAllText(FilePath, MiniJson.Write(a), new UTF8Encoding(false));
+            MapNow.Safe.Write(FilePath, MiniJson.Write(a), new UTF8Encoding(false));
             try { _loaded = File.GetLastWriteTimeUtc(FilePath); } catch { }
         }
         public static Site Find(string name) => All.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -210,7 +210,7 @@ namespace ClientNow
         public static string Get(string key) { lock (M) return M.TryGetValue(key, out var v) ? v as string : null; }
         public static void Set(string key, string fp)
         {
-            lock (M) { M[key] = fp; Directory.CreateDirectory(Kit.DataDir); File.WriteAllText(FilePath, MiniJson.Write(M), new UTF8Encoding(false)); }
+            lock (M) { M[key] = fp; Directory.CreateDirectory(Kit.DataDir); MapNow.Safe.Write(FilePath, MiniJson.Write(M), new UTF8Encoding(false)); }
         }
 
         /// <summary>화면 예시용 (파일에 쓰지 않음)</summary>
@@ -218,7 +218,7 @@ namespace ClientNow
         public static List<KeyValuePair<string, string>> All() { lock (M) return M.Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value as string ?? "")).OrderBy(kv => kv.Key).ToList(); }
         public static bool Remove(string key)
         {
-            lock (M) { if (!M.Remove(key)) return false; Directory.CreateDirectory(Kit.DataDir); File.WriteAllText(FilePath, MiniJson.Write(M), new UTF8Encoding(false)); return true; }
+            lock (M) { if (!M.Remove(key)) return false; Directory.CreateDirectory(Kit.DataDir); MapNow.Safe.Write(FilePath, MiniJson.Write(M), new UTF8Encoding(false)); return true; }
         }
 
         /// <summary>UI · CLI 가 정함: (서버, 지문, 바뀌었는지) → 받아들일지</summary>

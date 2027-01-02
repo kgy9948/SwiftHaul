@@ -57,7 +57,7 @@ namespace MapNow.Find
         public static (Color fill, Color ink) Colors(Theme t) { var (a, b) = Align.Colors(N(t.Surface), N(t.Text), N(t.Accent), N(t.AccentText)); return (C(a), C(b)); }
         /// <summary>글자를 가르지 않고 그림: x 는 글의 왼쪽 끝</summary>
         public static void Text(Graphics g, string s, Font f, int x, int y, int h, Color c, int w = 6000) => TextRenderer.DrawText(g, s, f, new Rectangle(x, y, w, h), c, F | TextFormatFlags.VerticalCenter);
-        public static string Nfc(string s) { try { return s.IsNormalized() ? s : s.Normalize(); } catch (ArgumentException) { return s; } }
+        public static string Nfc(string s) { try { return Safe.Show(s.IsNormalized() ? s : s.Normalize()); } catch (ArgumentException) { return Safe.Show(s); } }
         public static void Image(Graphics g, Image im, Rectangle r, double a) { if (a >= 0.99) { g.DrawImage(im, r); return; } if (a <= 0.01) return; using (var at = new System.Drawing.Imaging.ImageAttributes()) { at.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = (float)a }); g.DrawImage(im, r, 0, 0, im.Width, im.Height, GraphicsUnit.Pixel, at); } }
 
         // 오른쪽에서 왼쪽으로 쓰는 이름: 글자가 실제로 보이는 자리를 Windows 의 글 배치에 물어봄

@@ -19,36 +19,42 @@ namespace MapNow
             {
                 switch (cmd)
                 {
-                    case "copy": case "cp": case "c": return Copy(a, OpKind.Copy); case "move": case "mv": case "m": return Copy(a, OpKind.Move); case "find": case "search": case "f": return Search_(a); case "disk": case "disks": return Disk(a); case "trash": return Trash(a); case "start": return Start(a); case "explore": case "explorer": return Start(a.Prepend("explore").ToList()); case "shell": return Shell_(a); case "folders": return FolderApp.Run(a); default: return null;
+                    case "copy": case "cp": case "c": return Copy(a, OpKind.Copy); case "move": case "mv": case "m": return Copy(a, OpKind.Move); case "find": case "search": case "f": return Search_(a); case "disk": case "disks": return Disk(a); case "trash": return Trash(a); case "start": return Start(a); case "explore": case "explorer": return Start(a.Prepend("explore").ToList()); case "shell": return Shell_(a); case "folders": return FolderApp.Run(a); case "space": return HaulCli.Space(a); case "relocate": return HaulCli.Relocate(a); case "resume": return HaulCli.Resume(a); default: return null;
                 }
             }
             catch (OperationCanceledException) { Cli.ProgressEnd(); Cli.Err("취소했습니다"); return 130; }
             catch (Exception ex) { Cli.ProgressEnd(); Cli.Err(I18n.T(Nix.Say(ex))); return 1; }
         }
-        public static readonly string[] Help =
+        public static readonly string[] Help = new[]
         {
             "copy <원본>... <대상 폴더> [옵션]", "복사 — 원본(파일 · 폴더)을 대상 폴더 안으로", "move <원본>... <대상 폴더> [옵션]", "이동 — 같은 디스크면 이름만 바꿔 바로 끝남", "  --verify [--hash xxhash|crc32]", "다 쓴 뒤 디스크에서 다시 읽어 원본 해시와 비교", "  --overwrite | --skip | --newer | --rename | --changed", "같은 이름이 있을 때 (기본: 물어보기, -y = 덮어쓰기, 입력이 없으면 건너뛰기)",
             "  --mirror [--purge]", "대상을 원본과 똑같이 (바뀐 것만 복사 + 원본에 없는 것은 휴지통으로, 휴지통이 없는 곳이면 그대로 둠. --purge 는 바로 지움)", "  -t <작업자 수>  --buf <MB>  -x <패턴>  --retries <횟수>", "성능 (기본: 디스크를 보고 자동) · 빼기(* ?) · 다시 시도", "  --owner  --no-times  --no-attrs  --no-xattrs", "주인 · 그룹까지 · 시간 · 권한 · 태그(확장 속성) 보존 끄기", "  --limit <MB/s>  --low  --eject", "속도 제한 · 뒤에서 조용히 · 끝나면 USB 꺼내기",
             "find <찾기 말> [옵션]", "이름으로 바로 찾기 (찾기 말은 Everything 과 같음)", "  -n <개수>  -o <건너뛸 개수>  -s <name|path|size|time|created|ext>  -desc", "개수 · 순서", "  -r  -i  -w  -p  -a  -path <폴더>  -parent <폴더>", "정규식 · 대소문자 구분 · 낱말 전체 · 경로까지 · 악센트 구분 · 그 폴더 안에서", "  -size  -dm  -count  -0", "크기 · 날짜도 보이기 · 개수만 · 이름 사이를 0 으로 (xargs -0)", "trash <파일>...", "휴지통으로 (휴지통이 없는 곳이면 지우지 않고 알림)", "disks", "연결된 디스크와 자동으로 고를 설정", "start search [찾기 말] | mv | explore [폴더] | command [폴더] | bar", "그 모드로 열기 (bar = 찾기 막대)", FolderApp.Help[0], FolderApp.Help[1], "shell on|off|status", "파일 관리자의 오른쪽 클릭 메뉴",
-        };
+            "  --keep-free <GB>  --report <파일>", "대상에 남겨 둘 공간 (모자라면 먼저 물음) · 결과를 글(.txt)이나 표(.csv)로 저장"
+        }.Concat(HaulCli.Help).ToArray();
 
         static int Copy(List<string> a, OpKind op)
         {
-            var s = new JobSpec { Op = op }; s.Verify = Cli.Flag(a, "--verify"); if (Cli.Opt(a, "--hash") is { } hk) { s.HashKind = hk.ToLowerInvariant().StartsWith("crc") ? "crc32" : "xxhash"; s.Verify = true; } s.Mirror = Cli.Flag(a, "--mirror"); s.MirrorPurge = Cli.Flag(a, "--purge"); s.Acl = Cli.Flag(a, "--owner") | Cli.Flag(a, "--acl"); if (Cli.Flag(a, "--no-times")) s.Times = false; if (Cli.Flag(a, "--no-attrs")) s.Attrs = false; if (Cli.Flag(a, "--no-xattrs") | Cli.Flag(a, "--no-streams")) s.Streams = false;
+            string rp = Cli.Opt(a, "--report"); var s = new JobSpec { Op = op }; s.Verify = Cli.Flag(a, "--verify"); if (Cli.Opt(a, "--hash") is { } hk) { s.HashKind = hk.ToLowerInvariant().StartsWith("crc") ? "crc32" : "xxhash"; s.Verify = true; } s.Mirror = Cli.Flag(a, "--mirror"); s.MirrorPurge = Cli.Flag(a, "--purge"); s.Acl = Cli.Flag(a, "--owner") | Cli.Flag(a, "--acl"); if (Cli.Flag(a, "--no-times")) s.Times = false; if (Cli.Flag(a, "--no-attrs")) s.Attrs = false; if (Cli.Flag(a, "--no-xattrs") | Cli.Flag(a, "--no-streams")) s.Streams = false;
             int N(string o, int min) { var v = Cli.Opt(a, o); if (v == null) return -1; if (!int.TryParse(v, out int n) || n < min) throw new ArgumentException(I18n.F("수가 아닙니다: {0}", o + " " + v)); return n; }
             s.Threads = Math.Max(0, N("-t", 1)); s.BufMB = Math.Max(0, N("--buf", 1)); if (N("--retries", 0) is >= 0 and var r) s.Retries = r; s.LimitMBps = Math.Max(0, N("--limit", 1)); s.Quiet = Cli.Flag(a, "--low"); s.Eject = Cli.Flag(a, "--eject"); for (string x; (x = Cli.Opt(a, "-x")) != null;) s.Exclude.Add(x);
             s.Conflict = Cli.Flag(a, "--overwrite") ? Conflict.Overwrite : Cli.Flag(a, "--skip") ? Conflict.Skip : Cli.Flag(a, "--newer") ? Conflict.Newer : Cli.Flag(a, "--rename") ? Conflict.Rename : Cli.Flag(a, "--changed") ? Conflict.Changed : Cli.Yes ? Conflict.Overwrite : Conflict.Ask; if (s.Mirror && s.Conflict == Conflict.Ask) s.Conflict = Conflict.Changed;
             if (s.Mirror && op == OpKind.Move) { Cli.Err("--mirror 는 copy 에서만 쓸 수 있습니다."); return 2; } if (a.FirstOrDefault(x => x.StartsWith("--")) is { } un && Nix.Stat(un) == null) { Cli.Err(I18n.F("모르는 옵션: {0}", un)); return 2; } if (a.Count < 2) { Cli.Err("원본과 대상 폴더를 주세요. 예: swifthaul copy ~/사진 /media/usb/백업"); return 2; }
             s.Dest = Path.GetFullPath(a[^1]); foreach (var p in a.Take(a.Count - 1)) s.Sources.Add(Path.GetFullPath(p)); var no = s.Sources.Where(p => Nix.Stat(p) == null).ToList(); if (no.Count > 0) { Cli.Err(I18n.F("찾을 수 없음: {0}", string.Join(", ", no))); return 2; }
             if (s.Mirror && s.MirrorPurge && !Cli.Yes && !Cli.Confirm(I18n.T("--purge: 대상에만 있는 파일을 휴지통을 거치지 않고 바로 지웁니다. 계속할까요?"))) return 1;
-            var job = new Job(s); bool talk = !Console.IsInputRedirected && !Cli.Quiet; job.Ask = (j, ci) =>
+            string kf = Cli.Opt(a, "--keep-free"); if (kf != null && int.TryParse(kf, out int kg)) s.KeepFree = (long)Math.Max(0, kg) << 30; return Follow(s, rp);
+        }
+        /// <summary>작업 하나를 명령 줄에서 하고 진행 · 결과를 보여 줌</summary>
+        internal static int Follow(JobSpec s, string rp)
+        {
+            var op = s.Op; var job = new Job(s); bool talk = !Console.IsInputRedirected && !Cli.Quiet; job.Ask = (j, ci) =>
             {
                 if (!talk) return (ConflictChoice.Skip, false); Cli.ProgressEnd(); Console.Error.WriteLine(I18n.F("이미 있음: {0}", ci.Dst)); Console.Error.WriteLine(I18n.F("  원본 {0} · {1}   대상 {2} · {3}", Kit.Size(ci.Item.Size), ci.SrcTime.ToString("yyyy-MM-dd HH:mm:ss"), Kit.Size(ci.DstSize), ci.DstTime.ToString("yyyy-MM-dd HH:mm:ss"))); Console.Error.Write(I18n.T("  [o] 덮어쓰기  [s] 건너뛰기  [r] 이름 바꾸기  [n] 새것만  [c] 취소   (대문자 = 모두에 적용) > "));
                 string l = (Console.ReadLine() ?? "s").Trim(); bool all = l.Length > 0 && char.IsUpper(l[0]); return l.ToLowerInvariant() switch { "o" => (ConflictChoice.Overwrite, all), "r" => (ConflictChoice.Rename, all), "n" => (ConflictChoice.Newer, all), "c" => (ConflictChoice.Cancel, false), _ => (ConflictChoice.Skip, all) };
             };
             job.Confirm = (j, m) => Cli.Yes || talk && Cli.Confirm(m); Console.CancelKeyPress += (o, e) => { e.Cancel = true; job.Cancel(); }; using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; job.Cancel(); }); var th = new Thread(() => Engine.Run(job)) { IsBackground = true }; th.Start(); string verb = I18n.T(op == OpKind.Move ? "이동" : "복사");
             while (!th.Join(250)) { if (Cli.Quiet || Cli.Json) continue; double spd = Speed(job); Cli.Progress(I18n.F("{0} {1}%  {2}/{3}  {4}/s  {5}  {6}", verb, (job.WorkTotal > 0 ? job.Work * 100.0 / job.WorkTotal : 0).ToString("0.0"), Kit.Size(job.DoneBytes), Kit.Size(job.TotalBytes) + (job.ScanDone ? "" : "+"), Kit.Size(spd), job.ScanDone && spd > 0 && job.WorkTotal > job.Work ? Eta((job.WorkTotal - job.Work) / spd) : "", job.Current is { } cur ? Path.GetFileName(cur) : "")); }
-            Cli.ProgressEnd(); double sec = Math.Max(0.001, job.Elapsed.TotalSeconds); if (Cli.Json) Cli.JsonOut(MiniJson.O("state", job.State.ToString().ToLowerInvariant(), "files", job.DoneFiles, "bytes", job.CopiedBytes, "total", job.TotalBytes, "skipped", job.SkippedFiles, "renamed", job.Renamed, "seconds", Math.Round(sec, 3), "mbps", Math.Round(job.CopiedBytes / 1048576.0 / sec, 1), "plan", job.Plan, "verified", s.Verify, "failed", job.Failed.Select(f => (object)MiniJson.O("path", f.Src, "error", f.Error)).ToList(), "notes", job.Notes.Cast<object>().ToList(), "message", job.Message));
+            Cli.ProgressEnd(); if (rp != null) File.WriteAllText(Path.GetFullPath(rp), rp.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? Report.Csv(job) : Report.Text(job)); double sec = Math.Max(0.001, job.Elapsed.TotalSeconds); if (Cli.Json) Cli.JsonOut(MiniJson.O("state", job.State.ToString().ToLowerInvariant(), "files", job.DoneFiles, "bytes", job.CopiedBytes, "total", job.TotalBytes, "skipped", job.SkippedFiles, "renamed", job.Renamed, "seconds", Math.Round(sec, 3), "mbps", Math.Round(job.CopiedBytes / 1048576.0 / sec, 1), "plan", job.Plan, "verified", s.Verify, "failed", job.Failed.Select(f => (object)MiniJson.O("path", f.Src, "error", f.Error)).ToList(), "notes", job.Notes.Cast<object>().ToList(), "message", job.Message));
             else
             {
                 foreach (var f in job.Failed.Take(30)) Cli.Err("! " + f.Src + " — " + f.Error); if (job.Failed.Count > 30) Cli.Err(I18n.F("… 실패 {0}개 더", job.Failed.Count - 30)); foreach (var n in job.Notes.Take(10)) Cli.Out("· " + n); if (job.Message != null) Cli.Err(job.Message);

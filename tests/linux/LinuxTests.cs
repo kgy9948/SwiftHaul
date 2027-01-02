@@ -18,6 +18,7 @@ namespace MapNow
         static void Eq<T>(string n, T a, T b) { if (EqualityComparer<T>.Default.Equals(a, b)) _ok++; else { _bad++; Console.WriteLine("  틀림 " + n + "\n    나온 것: " + a + "\n    바란 것: " + b); } }
         static int Main(string[] a)
         {
+            if (a.Length > 4 && a[0] == "--stub") return Stub(a);
             R = Path.Combine(Path.GetTempPath(), "swift-" + Guid.NewGuid().ToString("N").Substring(0, 6)); Directory.CreateDirectory(R); foreach (var (k, v) in new[] { ("HOME", R + "/home"), ("XDG_DATA_HOME", R + "/home/data"), ("XDG_CONFIG_HOME", R + "/home/conf"), ("XDG_STATE_HOME", R + "/home/state"), ("XDG_CACHE_HOME", R + "/home/cache") }) { Environment.SetEnvironmentVariable(k, v); Directory.CreateDirectory(v); }
             Kit.Meta = new AppMeta { Name = "SwiftHaul", Repo = "x/x" }; I18n.Init("ko"); foreach (var m in typeof(LinuxTests).GetMethods(BindingFlags.Static | BindingFlags.NonPublic).Where(m => m.Name.StartsWith("T_") && (a.Length == 0 || a.Any(x => m.Name.Contains(x))))) { int b = _bad; var sw = Stopwatch.StartNew(); try { m.Invoke(null, null); } catch (Exception ex) { _bad++; Console.WriteLine("  예외 " + ex.GetBaseException()); } Console.WriteLine((_bad == b ? "됨   " : "실패 ") + m.Name + " " + sw.ElapsedMilliseconds + "ms"); }
             Console.WriteLine($"\n{_ok} ok, {_bad} failed"); try { Engine.DeleteTree(R); } catch (Exception ex) { Console.WriteLine(ex.Message); } return _bad > 0 ? 1 : 0;

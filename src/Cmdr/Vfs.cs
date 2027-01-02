@@ -522,7 +522,7 @@ namespace MapNow
                 return _m = m;
             }
         }
-        static void Save() { try { File.WriteAllText(FilePath, MiniJson.Write(M.Where(x => !_temp.Contains(x.Key)).ToDictionary(x => x.Key, x => (object)x.Value.Cast<object>().ToList())), new UTF8Encoding(false)); } catch (Exception ex) { Kit.Log("모음 저장 실패: " + ex.Message); } }
+        static void Save() { try { Safe.Write(FilePath, MiniJson.Write(M.Where(x => !_temp.Contains(x.Key)).ToDictionary(x => x.Key, x => (object)x.Value.Cast<object>().ToList()))); } catch (Exception ex) { Kit.Log("모음 저장 실패: " + ex.Message); } }
         public static void Reload() { _m = null; }
         public static List<string> Names() { lock (M) return M.Keys.Where(k => !_temp.Contains(k)).OrderBy(x => x).ToList(); }
         public static int Count(string n) { lock (M) return M.TryGetValue(n, out var l) ? l.Count : 0; }

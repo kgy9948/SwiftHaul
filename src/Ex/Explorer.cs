@@ -66,13 +66,13 @@ namespace MapNow
         }
         public static object Snap() => MiniJson.O("main", Main.Save(), "torn", Torn.Select(w => w.Save()).ToList());
         public static void Soon() { if (FmState.Hold || DevShot.On || !_loaded) return; if (_t == null) { _t = new System.Windows.Forms.Timer { Interval = 800 }; _t.Tick += (s, e) => Flush(); } _t.Stop(); _t.Start(); }
-        public static void Flush() { _t?.Stop(); if (!_loaded || FmState.Hold || DevShot.On) return; try { File.WriteAllText(F, MiniJson.Write(Snap()), new System.Text.UTF8Encoding(false)); } catch (Exception ex) { Kit.Log("ex.json 쓰기 실패: " + ex.Message); } }
+        public static void Flush() { _t?.Stop(); if (!_loaded || FmState.Hold || DevShot.On) return; try { Safe.Write(F, MiniJson.Write(Snap()), null, false); } catch (Exception ex) { Kit.Log("ex.json 쓰기 실패: " + ex.Message); } }
         public static void Shut(ExTab t, ExWin w, int at) { Closed.Add((t, w, at)); if (Closed.Count > 30) Closed.RemoveAt(0); }
 
         // ── 탭 묶음: 이름 붙여 저장해 두고 함께 열기 ──
         static string S => Path.Combine(Kit.DataDir, "ex-sets.json");
         public static Dictionary<string, object> Sets { get { try { return File.Exists(S) ? MiniJson.Obj(MiniJson.Parse(File.ReadAllText(S))) ?? new Dictionary<string, object>() : new Dictionary<string, object>(); } catch (Exception) { return new Dictionary<string, object>(); } } }
-        public static void SaveSet(string name, IEnumerable<ExTab> l) { var d = Sets; if (l == null) d.Remove(name); else d[name] = l.Select(t => t.Save()).ToList(); File.WriteAllText(S, MiniJson.Write(d), new System.Text.UTF8Encoding(false)); }
+        public static void SaveSet(string name, IEnumerable<ExTab> l) { var d = Sets; if (l == null) d.Remove(name); else d[name] = l.Select(t => t.Save()).ToList(); Safe.Write(S, MiniJson.Write(d)); }
         public static List<ExTab> ReadSet(string name) => Sets.TryGetValue(name, out var o) ? (MiniJson.Arr(o) ?? new List<object>()).Select(ExTab.Read).ToList() : new List<ExTab>();
     }
 

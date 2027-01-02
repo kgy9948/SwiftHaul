@@ -516,6 +516,9 @@ namespace ZipNow
         public static bool CanNative(List<ZEntry> list) => list.All(e => e.IsDir || (!e.Encrypted && (e.Method == 0 || e.Method == 8)));
 
         /// <summary>안전한 대상 경로 (../ · 절대 경로 · 드라이브 문자 막기, Windows 에서 못 쓰는 글자 바꾸기)</summary>
+        static readonly string[] Dev = { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" };
+        /// <summary>Windows 가 장치로 여기는 이름 (con · nul · com1 …, 확장자가 붙어도)</summary>
+        static bool Reserved(string n) { int i = n.IndexOf('.'); if (i >= 0) n = n.Substring(0, i); n = n.TrimEnd(' '); return Dev.Contains(n, StringComparer.OrdinalIgnoreCase) || n.Length == 4 && (n.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || n.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) && (n[3] >= '1' && n[3] <= '9' || n[3] == '\u00B9' || n[3] == '\u00B2' || n[3] == '\u00B3'); }
         public static string SafeJoin(string dest, string name)
         {
             var parts = name.Replace('\\', '/').Split('/').Where(s => s.Length > 0 && s != "." && s != "..").Select(s =>
@@ -523,7 +526,7 @@ namespace ZipNow
                 var c = s.ToCharArray();
                 for (int i = 0; i < c.Length; i++) if (c[i] < 32 || "<>:\"|?*".IndexOf(c[i]) >= 0) c[i] = '_';
                 var t = new string(c).TrimEnd(' ', '.');
-                return t.Length == 0 ? "_" : t;
+                if (Reserved(t)) t = "_" + t; return t.Length == 0 ? "_" : t;
             }).ToArray();
             if (parts.Length == 0) return null;
             string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(dest, string.Join("\\", parts)));
@@ -553,7 +556,7 @@ namespace ZipNow
             }
             var files = sel.Where(e => !e.IsDir).OrderByDescending(e => e.USize).ToList();
             var q = new ConcurrentQueue<ZEntry>(files);
-            threads = threads > 0 ? threads : Threads;
+            threads = threads > 0 ? threads : Threads; string mark = test ? null : Archive._mark;
             var mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var made = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
             var workers = Enumerable.Range(0, Math.Max(1, Math.Min(threads, files.Count))).Select(_ => Task.Factory.StartNew(() =>
             {
@@ -598,6 +601,7 @@ namespace ZipNow
                                 while ((n = src.Read(buf, 0, buf.Length)) > 0)
                                 {
                                     ct.ThrowIfCancellationRequested();
+                                    if (written + n > e.USize) { written += n; break; }   // 적힌 것보다 많이 나옴: 디스크를 채우기 전에 멈춤
                                     crc = Crc32.Update(crc, buf, 0, n); outS.Write(buf, 0, n); written += n;
                                     Interlocked.Add(ref done, n); prog?.Invoke(Interlocked.Read(ref done), total, e.Name);
                                 }
@@ -612,6 +616,7 @@ namespace ZipNow
                                 continue;
                             }
                             if (keep != null) { try { File.SetAttributes(keep, FileAttributes.Normal); } catch { } if (!MapNow.Native.MoveFileExW(MapNow.Native.L(target), MapNow.Native.L(keep), MapNow.Native.MOVEFILE_REPLACE_EXISTING)) { var er = MapNow.Native.Err(null, keep); try { File.Delete(target); } catch { } throw er; } target = keep; keep = null; }
+                            if (!test) MapNow.Safe.SetMark(keep ?? target, mark);
                             if (!test && (e.Attr & 1) != 0) try { File.SetAttributes(target, FileAttributes.ReadOnly); } catch { }
                             lock (res) { res.Files++; res.Bytes += e.USize; }
                         }

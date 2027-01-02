@@ -289,7 +289,7 @@ namespace MapNow
                         foreach (var d in recent.Take(6))
                         {
                             string dd = d;
-                            var rb = new TButton(ShortName(d), BtnKind.Ghost, "") { Margin = new Padding(0, 0, T.Dpi(4), T.Dpi(4)) };
+                            var rb = new TButton(ShortName(d), BtnKind.Ghost, "") { Tag = "raw", Margin = new Padding(0, 0, T.Dpi(4), T.Dpi(4)) };
                             rb.Click += (s, e) => box.Box.Text = dd;
                             rr.Controls.Add(rb);
                         }

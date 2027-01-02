@@ -36,13 +36,13 @@ namespace MapNow
         // ═══════════ 실행 ═══════════
         public static void Run(Job job)
         {
-            var s = job.Spec; job.Started = DateTime.Now; job.State = JobState.Running; job.RunClock(true); var smp = new Thread(() => Sample(job)) { IsBackground = true, Name = "speed" }; smp.Start(); using var awake = Awake.Begin();
+            var s = job.Spec; job.Started = DateTime.Now; job.Logged = true; job.State = JobState.Running; job.RunClock(true); var smp = new Thread(() => Sample(job)) { IsBackground = true, Name = "speed" }; smp.Start(); using var awake = Awake.Begin();
             try { Execute(job); job.State = job.Canceled ? JobState.Canceled : job.Failed.Count > 0 ? JobState.Failed : JobState.Done; }
-            catch (OperationCanceledException) { job.State = JobState.Canceled; }
-            catch (Exception ex) { Kit.Log("작업 실패: " + ex); job.Message = I18n.T(Nix.Say(ex)); job.State = job.Canceled ? JobState.Canceled : JobState.Failed; }
+            catch (OperationCanceledException) { job.State = job.Lost ? JobState.Failed : JobState.Canceled; }
+            catch (Exception ex) { Kit.Log("작업 실패: " + ex); job.Message = I18n.T(Nix.Say(ex)); job.State = job.Canceled && !job.Lost ? JobState.Canceled : JobState.Failed; }
             finally
             {
-                job.RunClock(false); job.Ended = DateTime.Now; job.Current = null; if (s.Eject && job.State == JobState.Done) try { Disks.Eject(Disks.Of(s.Dest)); job.Notes.Add(I18n.T("USB · SD 카드를 안전하게 꺼냈습니다.")); } catch (Exception ex) { job.Notes.Add(I18n.T("꺼내지 못했습니다") + ": " + I18n.T(Nix.Say(ex))); }
+                Unfinished.End(job); job.RunClock(false); job.Ended = DateTime.Now; job.Current = null; if (s.Eject && job.State == JobState.Done) try { Disks.Eject(Disks.Of(s.Dest)); job.Notes.Add(I18n.T("USB · SD 카드를 안전하게 꺼냈습니다.")); } catch (Exception ex) { job.Notes.Add(I18n.T("꺼내지 못했습니다") + ": " + I18n.T(Nix.Say(ex))); }
                 Kit.Log($"작업 끝 #{job.Id} {job.State}: 파일 {job.DoneFiles}/{job.TotalFiles} · {Kit.Size(job.CopiedBytes)} · {job.Elapsed.TotalSeconds:0.00}초 · 실패 {job.Failed.Count} · {job.Plan}"); job.RaiseFinished();
             }
         }
@@ -69,6 +69,7 @@ namespace MapNow
             /// <summary>하드 링크로 이어진 파일들: 처음 것의 복사본 자리</summary>
             public readonly Dictionary<(long, ulong), string> Links = new(); public readonly List<(FileItem it, (long, ulong) id)> Twins = new(); public int NoAttr; /// <summary>목록을 읽지 못한 폴더 (대상 쪽 자리): 권한까지 옮기면 대상도 못 열게 됨</summary>
             public readonly HashSet<string> Unread = new();
+            public Mount[] Roots; public long Reserve; public volatile bool RoomOk; public readonly object RoomLock = new(); public long RoomFree, RoomOut; public readonly Stopwatch RoomAge = new();
             public string Free(string p) { while (true) { var q = Unique(p, Taken); if (Taken == null || Taken.TryAdd(q, 0)) return q; } }
             public void Fail(string src, string dst, string why) { lock (Job.Failed) Job.Failed.Add(new FileItem { Src = src, Dst = dst, Error = why }); } public void Note(string s) { lock (Job.Notes) if (Job.Notes.Count < 2000) Job.Notes.Add(s); }
         }
@@ -107,11 +108,11 @@ namespace MapNow
             if (walk.Count == 0) { job.ScanDone = true; job.Plan = I18n.T("같은 디스크 — 이름만 바꿈"); return; }
 
             var t = c.T = Tune(s); t.Dst = dm; bool plain = walk.All(w => w.rename); job.Plan = plain ? I18n.T("같은 디스크 — 이름만 바꿈") : t.ToString(); c.Q = new BlockingCollection<List<FileItem>>(20_000); c.Big = new SemaphoreSlim(t.BigSlots); Exception scanErr = null, fatal = null;
+            if (!plain) { c.Roots = walk.Where(w => !w.rename).Select(w => Disks.Of(w.src)).Append(dm).ToArray(); c.Reserve = s.KeepFree >= 0 ? s.KeepFree : dm.At == "/" ? (long)KeepGB << 30 : 0; if (job.Logged) Unfinished.Begin(job, srcs, dest); } else c.RoomOk = true;
             var scan = new Thread(() =>
             {
                 try { foreach (var (p, rn) in walk) Scan(c, p, dest, rn); } catch (OperationCanceledException) { } catch (Exception ex) { scanErr = ex; c.Torn = true; } finally { job.ScanDone = true; c.Q.CompleteAdding(); }
-                if (scanErr != null || job.Canceled || plain) return; long need = job.TotalBytes - Interlocked.Read(ref job.DoneBytes), free = Disks.Free(dest); if (free < 0 || need <= free + (16L << 20)) return;
-                if (job.Confirm == null || !job.Confirm(job, I18n.F("대상 디스크 공간이 모자랄 수 있습니다. 남은 복사 {0}, 남은 공간 {1}. 계속할까요?", Kit.Size(need), Kit.Size(free)))) { job.Message = I18n.T("공간이 부족해 멈췄습니다."); job.Cancel(); }
+                if (scanErr != null || job.Canceled || plain) return; Decide(c); return;
             }) { IsBackground = true, Name = "scan" }; scan.Start();
             var ws = new List<Thread>(); for (int i = 0; i < t.Workers; i++)
             {
@@ -130,6 +131,37 @@ namespace MapNow
         }
         internal static List<string> Tops(List<string> l) { if (l.Count < 2) return l; var all = new HashSet<string>(l); return l.Where(p => { for (var q = Path.GetDirectoryName(p); q != null; q = Path.GetDirectoryName(q)) if (all.Contains(q)) return false; return true; }).ToList(); }
         internal static Func<string, bool> Not(List<string> ex) { var r = ex.Select(x => new Regex("^" + Regex.Escape(x).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)).ToList(); return n => r.Any(x => x.IsMatch(n)); }
+
+        // ═══════════ 남은 공간 · 빠진 디스크 (Windows 판의 EngineMore.cs 와 같은 규칙) ═══════════
+        internal static Func<string, long> FreeHook; internal static Func<string, bool> GoneHook; internal static long FreeOf(string p) => FreeHook?.Invoke(p) ?? Disks.Free(p);
+        /// <summary>시스템 디스크에 늘 남겨 둘 공간 (GB, 0 = 안 봄)</summary>
+        public static int KeepGB { get => Math.Max(0, (int)Kit.GetNum("keepfree", 2)); set => Kit.Set("keepfree", value == 2 ? null : (object)value); }
+        static void Gate(Ctx c, long size)
+        {
+            while (!c.RoomOk)
+            {
+                c.Job.Wait(); lock (c.RoomLock) { if (c.RoomOk) return; if (!c.RoomAge.IsRunning || c.RoomAge.ElapsedMilliseconds > 700) { c.RoomFree = FreeOf(c.S.Dest); c.RoomOut = 0; c.RoomAge.Restart(); } if (c.RoomFree < 0) return; if (c.RoomFree - c.RoomOut - size >= c.Reserve) { c.RoomOut += size; return; } if (c.RoomOut > 0) { c.RoomAge.Reset(); continue; } if (c.Job.ScanDone) { Decide(c); return; } if (c.Q.Count > c.Q.BoundedCapacity - 100) return; } Thread.Sleep(60);
+            }
+        }
+        static void Decide(Ctx c)
+        {
+            var job = c.Job; lock (c.RoomLock)
+            {
+                if (c.RoomOk || job.Canceled) return; long free = FreeOf(c.S.Dest), need = Math.Max(0, job.TotalBytes - Interlocked.Read(ref job.DoneBytes)); if (free < 0 || need <= free - c.Reserve) { c.RoomOk = true; return; } need = Math.Min(need, Needed(c)); if (need <= free - c.Reserve) { c.RoomOk = true; return; }
+                string m = need > free ? I18n.F("대상 디스크 공간이 모자랄 수 있습니다. 남은 복사 {0}, 남은 공간 {1}. 계속할까요?", Kit.Size(need), Kit.Size(free)) : I18n.F("이 작업이 끝나면 {0} 드라이브에 {1} 만 남습니다 (남겨 두기로 한 공간 {2}). 계속할까요?", Disks.Of(c.S.Dest).At, Kit.Size(free - need), Kit.Size(c.Reserve)); if (job.Confirm != null && job.Confirm(job, m)) { c.RoomOk = true; return; } job.Message = I18n.T("공간이 부족해 멈췄습니다."); job.Cancel();
+            }
+        }
+        /// <summary>정말 더 필요한 공간: 이미 있어 건너뛸 것 · 덮어써서 돌려받을 것은 뺌</summary>
+        static long Needed(Ctx c)
+        {
+            long n = 0; var mode = c.AllChoice ?? c.S.Conflict; void Go(string a, string b) { c.Job.Wait(); if (Nix.Stat(a) is not { } s) return; if (s.IsDir) { List<string> l; try { l = Sys.Names(a); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; } foreach (var x in l) if (!c.Out(x)) Go(a + "/" + x, b + "/" + x); return; } if (!s.IsReg) return; if (Nix.Stat(b) is not { } d) { n += s.Size; return; } if (mode == Conflict.Skip || mode == Conflict.Changed && d.Size == s.Size && Math.Abs(d.Mns - s.Mns) <= Sec2 || mode == Conflict.Newer && s.Mns <= d.Mns + Sec2) return; n += mode is Conflict.Ask or Conflict.Rename ? s.Size : Math.Max(0, s.Size - d.Size); }
+            foreach (var p in c.S.Sources) Go(Nix.NoSlash(Path.GetFullPath(p)), Path.Combine(c.S.Dest, Path.GetFileName(Nix.NoSlash(p)))); return n;
+        }
+        /// <summary>실패한 뒤: 디스크가 빠졌으면 나머지를 하나씩 실패시키지 않고 멈춤. 기록은 남겨 다시 연결하면 이어서 함</summary>
+        static void Alive(Ctx c, int code)
+        {
+            if (c.Roots == null || c.Job.Lost) return; foreach (var m in c.Roots) { bool gone = GoneHook?.Invoke(m.At) ?? (Nix.Stat(m.At, true) == null || m.At != "/" && !m.Dev.StartsWith("0:") && !Directory.Exists("/sys/dev/block/" + m.Dev) || m.At != "/" && Disks.Of(m.At).Dev != m.Dev); if (!gone) continue; lock (c.Roots) { if (c.Job.Lost) return; c.Job.Lost = true; c.Job.Message = I18n.F("{0} 드라이브가 빠졌거나 연결이 끊겨 멈췄습니다. 옮기지 못한 원본은 그대로 있습니다. 다시 연결한 뒤 '이어서 하기' 를 누르세요.", m.At); c.Job.Cancel(); } return; }
+        }
 
         // ═══════════ 훑기 ═══════════
         static void Scan(Ctx c, string src, string destDir, bool rename)
@@ -177,12 +209,14 @@ namespace MapNow
             else if (c.Taken != null && !c.Taken.TryAdd(dst, 0)) dst = c.Free(dst);   // 이 작업이 방금 쓴 자리: 어떤 규칙이든 둘 다 남김
             else if (Nix.Stat(dst) is { } d)
             {
+                if (c.S.Again != null && !it.Rename && !Same(it.St, d) && (d.Mode & St.Fmt) == (it.St.Mode & St.Fmt) && d.Size == it.St.Size && SameBytes(c, it.Src, dst)) { Skip(job, it); it.Dst = dst; if (c.S.Op == OpKind.Move) c.Gone.Enqueue(it); return; }   // 이어 하기: 이미 다 옮긴 것
                 var ch = Resolve(c, it, dst, d); if (ch == ConflictChoice.Cancel) { job.Cancel(); job.Wait(); }
                 if (ch == ConflictChoice.Skip) { Skip(job, it); if (c.S.Op == OpKind.Move && c.S.Plan == null && c.S.Conflict == Conflict.Changed && SameFile(it, d) && !Same(it.St, d) && SameBytes(c, it.Src, dst)) c.Gone.Enqueue(it); return; }   // 이미 옮겨져 있음: 내용까지 같을 때만 원본을 지움
                 if (ch == ConflictChoice.Rename) dst = c.Free(dst); else if (Same(it.St, d)) { Skip(job, it); c.Note(I18n.F("원본과 대상이 디스크의 같은 파일이라 그대로 둠: {0}", dst)); return; } else if (d.IsDir) { Bad(c, it, dst, I18n.T("같은 이름의 폴더가 있어 파일을 놓을 수 없음")); return; } else over = true;
             }
             if (c.T.Dst.Fat && it.Size > 0xFFFFFFFFL) { Bad(c, it, dst, I18n.T("FAT32 는 4 GB 넘는 파일을 담을 수 없습니다 — USB · SD 카드를 exFAT 로 포맷하세요.")); return; }
             var id = (it.St.Dev, it.St.Ino); if (!twin && !over && !it.Rename && it.St.IsReg && it.St.Links > 1) lock (c.Links) { if (c.Links.ContainsKey(id)) { c.Twins.Add((it, id)); c.Taken?.TryRemove(dst, out _); return; } c.Links[id] = null; }
+            if (!it.Rename && it.St.IsReg) Gate(c, it.Size);
             long counted = 0; for (int attempt = 0; ; attempt++)
             {
                 string tmp = null; try
@@ -191,7 +225,7 @@ namespace MapNow
                     {
                         try { Place(it.Src, dst, over); } catch (IOException ex) when (Sys.Code(ex) == 18) { it.Rename = false; continue; } Interlocked.Add(ref job.DoneBytes, it.Size); Interlocked.Add(ref job.Work, it.Size * (c.S.Verify ? 2 : 1)); Interlocked.Increment(ref job.DoneFiles); Interlocked.Increment(ref job.Renamed); job.Trace.Move(it.Src, dst, over); return;
                     }
-                    string t0 = Temp(dst); if (it.St.IsLink) { Sys.Symlink(t0, Sys.LinkText(it.Src)); tmp = t0; if (c.S.Times) Sys.Times(tmp, it.Accessed, it.Written); if (Sys.Root || c.S.Acl) Sys.TryLchown(tmp, it.St.Uid, it.St.Gid); }
+                    string t0 = Temp(c, dst); if (it.St.IsLink) { Sys.Symlink(t0, Sys.LinkText(it.Src)); tmp = t0; if (c.S.Times) Sys.Times(tmp, it.Accessed, it.Written); if (Sys.Root || c.S.Acl) Sys.TryLchown(tmp, it.St.Uid, it.St.Gid); }
                     else if (!it.St.IsReg) { Sys.Fifo(t0, it.St.Mode & 0x1FF); tmp = t0; }
                     else { bool big = it.Size >= BigFile; if (big) c.Big.Wait(job.Cts.Token); try { Copy(c, it, t0, buf, ref counted, ref tmp); } finally { if (big) c.Big.Release(); } }
                     try { Place(tmp, dst, over); } catch (ExistsException) { if (counted < BigFile && it.St.IsReg && c.S.Conflict != Conflict.Rename) { Undo(job, ref counted); throw; } dst = c.Free(dst); Place(tmp, dst, false); c.Note(I18n.F("복사하는 동안 같은 이름이 생겨 다른 이름으로 저장: {0}", dst)); }
@@ -202,7 +236,7 @@ namespace MapNow
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     Undo(job, ref counted); if (attempt < c.S.Retries && Transient.Contains(Sys.Code(ex)) && !job.Canceled) { Thread.Sleep(800 * (attempt + 1)); job.Wait(); continue; }
-                    Bad(c, it, dst, I18n.T(Nix.Say(ex))); if (Sys.Code(ex) is 28 or 122 or 30) { job.Message = I18n.T(Nix.Say(ex)); if (it.Size == 0 || Disks.Free(c.S.Dest) < 1 << 20) job.Cancel(); } return;
+                    if (!job.Canceled) Alive(c, Sys.Code(ex)); job.Wait(); Bad(c, it, dst, I18n.T(Nix.Say(ex))); if (Sys.Code(ex) is 28 or 122 or 30) { job.Message = I18n.T(Nix.Say(ex)); if (it.Size == 0 || Disks.Free(c.S.Dest) < 1 << 20) job.Cancel(); } return;
                 }
                 finally { if (tmp != null) Sys.TryUnlink(tmp); }
             }
@@ -227,7 +261,7 @@ namespace MapNow
         /// <summary>마지막 자리에 놓기. over 가 아니면 그 자리에 있는 것을 절대 덮어쓰지 않음</summary>
         static void Place(string from, string to, bool over) { if (over) Nix.Rename(from, to); else if (!Nix.RenameNew(from, to)) throw new ExistsException(); }
         static string Cut(string n, int max) { while (Encoding.UTF8.GetByteCount(n) > max) n = n.Substring(0, n.Length - (n.Length > 1 && char.IsLowSurrogate(n[^1]) ? 2 : 1)); return n; }
-        static string Temp(string dst) => Path.Combine(Path.GetDirectoryName(dst), Cut(Path.GetFileName(dst), 200) + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + Tail);
+        static string Temp(Ctx c, string dst) => Path.Combine(Path.GetDirectoryName(dst), Cut(Path.GetFileName(dst), 200) + "." + c.Job.Tag + Interlocked.Increment(ref c.Job.TempNo).ToString("x") + Tail);
         static void Skip(Job job, FileItem it) { Interlocked.Increment(ref job.SkippedFiles); Interlocked.Increment(ref job.DoneFiles); Interlocked.Add(ref job.DoneBytes, it.Size); Interlocked.Add(ref job.Work, it.Size * (job.Spec.Verify ? 2 : 1)); }
         static void Undo(Job job, ref long n) { if (n == 0) return; Interlocked.Add(ref job.DoneBytes, -n); Interlocked.Add(ref job.CopiedBytes, -n); Interlocked.Add(ref job.Work, -n); n = 0; }
         static void DeleteSource(Ctx c, FileItem it)

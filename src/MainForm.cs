@@ -34,6 +34,7 @@ namespace MapNow
             AddFillPage("explore", "탐색기", "\uEC50", BuildExplore);
             AddFillPage("jobs", "작업", "\uE8AB", BuildJobs);
             AddPage("new", "새 작업", "\uE710", BuildNew);
+            AddFillPage("space", "공간", "\uEDA2", () => new SpacePage(this));
             ExtraSettings = BuildMore;
             AddSettingsPage(); _menu = Nav.Items.ToList(); Menu_();
             _modes = new ModeBar { Height = TitleH }; _modes.Pick += m => SetMode(m); Controls.Add(_modes); _modes.BringToFront(); Text = Title(Modes.Now); PlaceModes();
@@ -43,7 +44,7 @@ namespace MapNow
             Jobs.Changed += OnJobsChanged;
             Shown += (s, e) =>
             {
-                Modes.Identify(this, Modes.Now); bool first = _pending == null && !SetupWizard.Done && !DevShot.On;
+                TellCut(); Modes.Identify(this, Modes.Now); bool first = _pending == null && !SetupWizard.Done && !DevShot.On;
                 if (_pending != null) { if (MiniJson.Str(_pending, "op") != "open") ShowPage("jobs"); var p = _pending; _pending = null; BeginInvoke(new Action(() => Handle(p))); }
                 if (first) BeginInvoke(new Action(() => { SetupWizard.Open(this, null); AfterAsk(); })); else if (!Modes.Asked && !DevShot.On && !Rebuilding) BeginInvoke(new Action(() => { var m = ModePicker.Ask(this, true); if (m != null) SetMode(m); AfterAsk(); }));
             };
@@ -55,7 +56,7 @@ namespace MapNow
                 if (act.Count > 0 && e.CloseReason == CloseReason.UserClosing &&
                     !Dialogs.Confirm(this, I18n.F("진행 중이거나 기다리는 작업이 {0}개 있습니다. 닫으면 모두 취소합니다 (다 쓴 파일은 남고, 쓰던 파일은 지웁니다). 닫을까요?", act.Count), "취소하고 닫기", "계속 작업", true))
                 { e.Cancel = true; return; }
-                foreach (var j in act) { j.Held = true; j.Cancel(); }
+                foreach (var j in act) { j.Held = true; if (e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing) j.Later = true; j.Cancel(); }   // PC 를 끄는 중이면 다음에 이어서 할 수 있게 기록을 남김
             };
             FormClosed += (s, e) =>
             {
@@ -71,7 +72,7 @@ namespace MapNow
         static readonly Dictionary<string, string> _at = new Dictionary<string, string>();   // 모드마다 보던 화면
         static string Home(Mode m) => m == Modes.Search ? "search" : m == Modes.MV ? "jobs" : m == Modes.Explorer ? "explore" : "files";
         /// <summary>왼쪽 메뉴를 모드에 맞게</summary>
-        void Menu_() { var on = Modes.Now == Modes.Search ? new[] { "search", "settings" } : Modes.Now == Modes.MV ? new[] { "jobs", "new", "settings" } : Modes.Now == Modes.Explorer ? new[] { "explore", "jobs", "new", "settings" } : new[] { "files", "jobs", "new", "settings" }; Nav.Items.Clear(); foreach (var i in _menu) if (i.Separator || on.Contains(i.Key)) Nav.Items.Add(i); Nav.Invalidate(); if (Page == null && Fresh) { StartPage = Home(Modes.Now); Fresh = false; } }
+        void Menu_() { var on = Modes.Now == Modes.Search ? new[] { "search", "settings" } : Modes.Now == Modes.MV ? new[] { "jobs", "new", "space", "settings" } : Modes.Now == Modes.Explorer ? new[] { "explore", "jobs", "new", "settings" } : new[] { "files", "jobs", "new", "settings" }; Nav.Items.Clear(); foreach (var i in _menu) if (i.Separator || on.Contains(i.Key)) Nav.Items.Add(i); Nav.Invalidate(); if (Page == null && Fresh) { StartPage = Home(Modes.Now); Fresh = false; } }
         /// <summary>새로 여는 창 (테마를 바꿔 다시 만든 창이면 보던 화면 그대로)</summary>
         public static bool Fresh = true; static string Title(Mode m) => m.Name + " — " + Kit.Meta.Name;
         public void SetMode(Mode m, string page = null)
@@ -227,6 +228,21 @@ namespace MapNow
             }
         }
 
+        // ═══════════ 중단된 작업 ═══════════
+        /// <summary>작업 화면 위의 한 줄: 끝나지 못한 작업을 이어서 하거나 쓰다 만 것만 치움</summary>
+        Panel CutStrip()
+        {
+            var t = T.Cur; var host = new Panel { Dock = DockStyle.Top, Visible = false, BackColor = t.Window, Padding = new Padding(T.Dpi(18), 0, T.Dpi(18), T.Dpi(10)), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink }; var c = new TCard("끝나지 못한 작업") { Dock = DockStyle.Top }; var say = L.Text(" ", true, 900); say.UseMnemonic = false; say.Tag = "raw"; var go = new TButton("이어서 하기", BtnKind.Primary, "\uE768"); var sweep = new TButton("쓰다 만 것만 치우기", BtnKind.Normal, "\uE74D"); var later = new TButton("나중에", BtnKind.Ghost, ""); Full(c, say); Full(c, L.Row(go, sweep, later)); host.Controls.Add(c); List<Halted> all = new List<Halted>(); int at = 0;
+            void Show1() { if (host.IsDisposed) return; if (at >= all.Count) { host.Visible = false; return; } var x = all[at]; var why = DevShot.On ? null : x.Block; say.Text = (all.Count > 1 ? "(" + (at + 1) + "/" + all.Count + ") " : "") + x.Title + "\n" + I18n.F("{0} 에 시작했지만 전원이 나가거나, 앱이 꺼지거나, 드라이브가 빠져 멈췄습니다. 다 옮긴 것은 건너뛰고 나머지만 합니다.", x.Started.ToLocalTime().ToString("yyyy-MM-dd HH:mm")) + (why != null ? "\n" + why : ""); go.Enabled = why == null; host.Visible = true; }
+            void Load_() { if (DevShot.On) { if (_cutDemo) { all = new List<Halted> { new Halted { Tag = "0", Started = new DateTime(2027, 1, 1, 21, 40, 0, DateTimeKind.Utc), Spec = new JobSpec { Op = OpKind.Move, Sources = { @"D:\영상\2026 여행" }, Dest = @"E:\보관" } } }; Show1(); } return; } Late.Run(host, () => Unfinished.All(), l => { all = l; at = 0; Show1(); }); }
+            go.Click += (s, e) => { if (at >= all.Count) return; var x = all[at]; all.RemoveAt(at); try { var j = Start(Unfinished.Take(x)); _sel = j; } catch (Exception ex) { Dialogs.Error(this, ex.Message); } Show1(); }; sweep.Click += (s, e) => { if (at >= all.Count) return; var x = all[at]; if (!Dialogs.Confirm(this, I18n.T("쓰다 만 임시 파일만 지웁니다. 다 옮긴 파일과 원본은 그대로 둡니다. 이 작업은 더 이어서 할 수 없습니다."), "치우기")) return; all.RemoveAt(at); Late.Run(host, () => Unfinished.Drop(x), n => Dialogs.Info(this, I18n.F("쓰다 만 파일 {0}개를 치웠습니다.", n))); Show1(); }; later.Click += (s, e) => { at++; Show1(); };
+            Action ch = () => { try { if (host.IsHandleCreated && !host.IsDisposed) host.BeginInvoke(new Action(Load_)); } catch (InvalidOperationException) { } }; Unfinished.Changed += ch; host.Disposed += (s, e) => Unfinished.Changed -= ch; host.HandleCreated += (s, e) => Load_(); host.VisibleChanged += (s, e) => { }; if (!DevShot.On) { var k = new Timer { Interval = 200 }; k.Tick += (s, e) => { k.Dispose(); if (!host.IsDisposed) Load_(); }; k.Start(); } else Load_(); return host;
+        }
+        static bool _cutDemo;
+        /// <summary>켤 때: 끝나지 못한 작업이 있으면 어느 화면에서든 한 번 알림</summary>
+        void TellCut() { if (DevShot.On || Rebuilding || _toldCut) return; _toldCut = true; Late.Run(this, () => Unfinished.All().Count, n => { if (n > 0 && Page != "jobs") Banner(I18n.F("지난번에 끝나지 못한 작업이 {0}개 있습니다. 이어서 할 수 있습니다.", n), ("보기", () => { Banner(null); SetMode(Modes.MV, "jobs"); }, true), ("나중에", () => Banner(null), false)); }); }
+        static bool _toldCut;
+
         // ═══════════ 작업 ═══════════
         Control BuildJobs()
         {
@@ -256,12 +272,12 @@ namespace MapNow
 
             // ── 고른 작업 자세히 ──
             var det = new Panel { Dock = DockStyle.Fill, BackColor = t.Window, Padding = new Padding(T.Dpi(18), T.Dpi(12), T.Dpi(18), T.Dpi(12)), AutoScroll = true }; DarkBars.On(det);
-            var title = new Label { AutoSize = false, AutoEllipsis = true, Font = t.Header, ForeColor = t.Text, BackColor = t.Window, Height = T.Fh(32) };
-            var path = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = t.SubText, BackColor = t.Window, Height = T.Fh(22) };
+            var title = new Label { Tag = "raw", AutoSize = false, AutoEllipsis = true, Font = t.Header, ForeColor = t.Text, BackColor = t.Window, Height = T.Fh(32) };
+            var path = new Label { Tag = "raw", AutoSize = false, AutoEllipsis = true, ForeColor = t.SubText, BackColor = t.Window, Height = T.Fh(22) };
             var prog = new TProgress(600);
             var stats = new Label { AutoSize = false, ForeColor = t.Text, BackColor = t.Window, Height = T.Fh(44) };
             var graph = new SpeedGraph(600, T.Dpi(130));
-            var cur = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = t.SubText, BackColor = t.Window, Height = T.Fh(22) };
+            var cur = new Label { Tag = "raw", AutoSize = false, AutoEllipsis = true, ForeColor = t.SubText, BackColor = t.Window, Height = T.Fh(22) };
             var plan = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = t.SubText, BackColor = t.Window, Height = T.Fh(22), Font = t.Small };
             var bPR = new TButton("일시정지", BtnKind.Normal, "");
             var bCancel = new TButton("취소", BtnKind.Danger, "");
@@ -270,7 +286,8 @@ namespace MapNow
             var bFail = new TButton("실패 · 알림 보기", BtnKind.Normal, "");
             var bOpen = new TButton("대상 폴더 열기", BtnKind.Normal, "");
             var bRemove = new TButton("목록에서 빼기", BtnKind.Ghost, "");
-            var btns = L.Row(bPR, bCancel, bHold, bRetry, bFail, bOpen, bRemove);
+            var bSave = new TButton("결과 저장…", BtnKind.Normal, "\uE74E"); bSave.Click += (s, e) => { var j = _sel; if (j == null) return; using (var d = new SaveFileDialog { FileName = "SwiftHaul " + j.Started.ToString("yyyy-MM-dd HHmm") + ".txt", Filter = I18n.T("글") + " (*.txt)|*.txt|CSV (*.csv)|*.csv" }) if (d.ShowDialog(this) == DialogResult.OK) try { File.WriteAllText(d.FileName, d.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? Report.Csv(j) : Report.Text(j), new System.Text.UTF8Encoding(true)); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Dialogs.Error(this, ex.Message); } };
+            var btns = L.Row(bPR, bCancel, bHold, bRetry, bFail, bOpen, bSave, bRemove);
             var empty = new DropZone(T.Dpi(640), T.Dpi(250)) { Title = "작업이 없습니다", Hint = "파일 · 폴더를 여기에 끌어다 놓거나, 탐색기에서 오른쪽 클릭 › SwiftHaul 을 쓰세요.\n같은 디스크를 쓰는 작업은 차례로, 다른 디스크끼리는 동시에 처리합니다." };
             empty.Dropped += AddSources;
             empty.Click += (s, e) => ShowPage("new");
@@ -377,7 +394,7 @@ namespace MapNow
             }
 
             _refresh = () => { if (p.IsDisposed) return; Rows(); Detail(); };
-            p.Controls.Add(det); p.Controls.Add(listHost); p.Controls.Add(bar);
+            p.Controls.Add(det); p.Controls.Add(listHost); var cut = CutStrip(); p.Controls.Add(cut); p.Controls.Add(bar);
             p.HandleCreated += (s, e) => { Lay(); _refresh(); };
             _tick?.Dispose();
             _tick = new Timer { Interval = 400 };
@@ -479,7 +496,7 @@ namespace MapNow
                 Late.Run(rr, () => { var ok = new List<string>(); foreach (var x in recent) if (Device.Is(x) || Directory.Exists(x)) { ok.Add(x); if (ok.Count == 6) break; } return ok; }, rec =>
                 {
                 if (_newDest == null && box.Box.TextLength == 0 && rec.FirstOrDefault(x => !Device.Is(x)) is string first) { own = true; box.Box.Text = first; own = false; }
-                foreach (var d in rec) { string dd = d; var b = new TButton(Dlg.ShortName(d), BtnKind.Ghost, "") { Margin = new Padding(0, 0, T.Dpi(4), T.Dpi(4)) }; b.Click += (s, e) => box.Box.Text = dd; rr.Controls.Add(b); }
+                foreach (var d in rec) { string dd = d; var b = new TButton(Dlg.ShortName(d), BtnKind.Ghost, "") { Tag = "raw", Margin = new Padding(0, 0, T.Dpi(4), T.Dpi(4)) }; b.Click += (s, e) => box.Box.Text = dd; rr.Controls.Add(b); }
                 });
                 Row(c2, "최근", rr);
             }
@@ -604,6 +621,7 @@ namespace MapNow
             var ad = new TCheck("추가 데이터 흐름(ADS, 예: 인터넷에서 받은 표시) 보존") { Checked = Prefs.Streams }; ad.CheckedChanged += (s, e) => Prefs.Streams = ad.Checked;
             var ac = new TCheck("권한(ACL) 복사 — 대상 폴더의 권한 대신 원본 권한을 그대로") { Checked = Prefs.Acl }; ac.CheckedChanged += (s, e) => Prefs.Acl = ac.Checked;
             Row(dc, "같은 이름이 있으면", cf); Full(dc, vf); Row(dc, "검증 해시", hk); Full(dc, tm); Full(dc, at); Full(dc, ad); Full(dc, ac);
+            var kpOpts = new[] { 0, 1, 2, 5, 10, 20, 50 }; var kp = new TCombo(200, kpOpts.Select(n => (object)(n == 0 ? I18n.T("보지 않음") : n + " GB")).ToArray()) { SelectedIndex = Math.Max(0, Array.IndexOf(kpOpts, Engine.KeepGB)) }; kp.SelectedIndexChanged += (s, e) => Engine.KeepGB = kpOpts[kp.SelectedIndex]; Row(dc, "Windows 드라이브에 남겨 둘 공간", kp); Full(dc, Sub("복사 · 이동이 끝났을 때 이보다 적게 남을 것이면 디스크를 채우기 전에 먼저 묻습니다."));
             f.Controls.Add(dc);
 
             var pc = new TCard("성능", "기본은 자동 — 디스크 종류를 보고 정합니다");

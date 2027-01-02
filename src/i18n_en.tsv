@@ -1810,3 +1810,198 @@ Windows 탐색기 대신 쓰기	Use instead of File Explorer
 이 자리에 글이 아닌 값이 있어 건드리지 않았습니다: {0}	There is a value here that is not text, so nothing was changed: {0}
 폴더를 넘겨줄 작은 프로그램(SwiftOpen.exe)이 이 PC 에서 돌지 않아 켜지 않았습니다. 보안 프로그램이 막았을 수 있습니다.	The small program that passes folders on (SwiftOpen.exe) does not run on this PC, so this was not turned on. Security software may have blocked it.
 이름에 따옴표나 줄바꿈이 들어 있어 명령에 넣을 수 없습니다: {0}	This name contains a quotation mark or a line break, so it can't be put into a command: {0}
+Windows 의 부품. 여기서 지우면 Windows 가 망가집니다 (같은 파일을 두 번 세어 커 보임)	Parts of Windows. Deleting them here breaks Windows (looks larger than it is: the same files are counted twice)
+프로그램을 고치거나 지울 때 쓰는 파일. 지우면 업데이트와 제거가 안 됩니다	Needed to repair or remove programs. Without it, updates and uninstalling fail
+가져오던 일을 마무리했습니다: {0}	Finished bringing back: {0}
+가져온 뒤 옮겨 두었던 폴더가 남아 있습니다. 확인한 뒤 지워 주세요: {0}	The folder is back, but the moved copy is still there. Check it, then delete it: {0}
+그 사이 같은 이름이 생겨 멈췄습니다.	Stopped, because the same name appeared in the meantime.
+끝내지 못함	Not finished
+대상 드라이브에 자리가 모자랍니다. 필요한 공간 {0}, 남은 공간 {1}.	Not enough space on the target drive. Needed: {0}, free: {1}.
+도로 가져오기	Bring back
+드라이브가 연결되어 있지 않음	Drive not connected
+디스크에 마저 쓰는 중	Writing the rest to the disk
+안에 다른 곳을 가리키는 연결이 있어 옮기지 않았습니다: {0}	Not moved, because it contains a link to somewhere else: {0}
+앞의 자리를 비우는 중	Clearing the original place
+앞의 자리에 다른 것이 있어 가져오지 않았습니다: {0}	Not brought back, because something else is in the original place: {0}
+앞의 자리에 다른 것이 있어 연결하지 않았습니다: {0}	Not linked, because something else is in the original place: {0}
+앞의 자리에 다른 폴더가 있음	Another folder is in the original place
+앞의 자리에 연결이 없음	The link in the original place is gone
+양쪽을 견주는 중	Comparing both sides
+연결을 만들지 못했습니다. 원본은 그대로입니다.	The link could not be made. The original is unchanged.
+옮겨 두었던 자리를 비우는 중	Clearing the other place
+옮기기는 끝났지만 앞의 자리에 지우지 못한 것이 있습니다. 다음에 켤 때 다시 지웁니다: {0}	Moved, but something in the original place could not be deleted. It is tried again at the next start: {0}
+옮기는 동안 폴더가 바뀌었습니다: {0}\n옮긴 폴더는 그대로입니다. 이 폴더를 쓰는 프로그램을 닫고 다시 해 주세요.	The folder changed while it was being moved: {0}\nThe moved folder is unchanged. Close the programs that use it and try again.
+옮기는 동안 폴더가 바뀌었습니다: {0}\n원본은 그대로입니다. 이 폴더를 쓰는 프로그램을 닫고 다시 해 주세요.	The folder changed while it was being moved: {0}\nThe original is unchanged. Close the programs that use it and try again.
+옮기는 중	Moving
+옮기다 만 복사본을 치웠습니다. 원본은 그대로입니다: {0}	Removed an unfinished copy. The original is unchanged: {0}
+옮기다 만 폴더를 제자리로 되돌렸습니다: {0}	Put a half-moved folder back in its place: {0}
+옮기던 일을 마무리했습니다: {0}	Finished moving: {0}
+옮긴 폴더가 있는 드라이브가 연결되어 있지 않습니다.	The drive with the moved folder is not connected.
+옮긴 폴더를 찾을 수 없음	The moved folder is missing
+이 폴더가 있는 곳을 바꿀 권한이 없습니다 (관리자만 바꿀 수 있는 폴더).	You may not change the place this folder is in (only administrators can).
+이 폴더는 지금 옮기는 중입니다.	This folder is being moved right now.
+이 폴더의 파일을 쓰고 있는 프로그램이 있어 옮기지 않았습니다. 원본은 그대로입니다. ({0})	Not moved, because a program is using files in this folder. The original is unchanged. ({0})
+이미 다른 곳을 가리키는 연결입니다.	This is already a link to somewhere else.
+자리 남기고 옮기기	Move and leave a link
+잘 이어져 있음	Linked and working
+폴더를 살펴보는 중	Looking through the folder
+폴더만 옮길 수 있습니다.	Only folders can be moved this way.
+기기가 보낸 이름이 너무 깁니다	The device sent a name that is too long
+복사본이 디스크에 다 적혔는지 확인되지 않아, 원본을 지우지 않고 남겨 두었습니다	Could not confirm that the copy is fully on the disk, so the original was kept
+다른 곳을 가리키는 연결이라 풀지 않았습니다	Not extracted, because it is a link to somewhere else
+디스크가 거의 차서 풀기를 멈췄습니다	Extracting stopped because the disk is almost full
+풀면 {0} 가 되는데 그 드라이브에는 {1} 만 남아 있습니다. 아무것도 풀지 않았습니다.	This extracts to {0}, but that drive has only {1} free. Nothing was extracted.
+공간: 무엇이 드라이브를 채우는지	Space: what fills the drive
+{0} 드라이브가 가득 찼습니다. 지금까지 옮긴 것과 원본은 그대로 있습니다. 자리를 비운 뒤 '계속' 을 누르면 이 파일부터 이어서 합니다.	Drive {0} is full. Everything copied so far and all originals are safe. Make some room, then choose "Continue" to go on from this file.
+{0} 드라이브가 빠졌거나 연결이 끊겨 멈췄습니다. 옮기지 못한 원본은 그대로 있습니다. 다시 연결한 뒤 '이어서 하기' 를 누르세요.	Stopped, because drive {0} was removed or lost its connection. Originals that were not moved are still there. Connect it again, then choose "Continue".
+복사본이 제자리에 없어, 원본을 지우지 않고 남겨 두었습니다	The copy is not in its place, so the original was kept
+이 작업이 끝나면 {0} 드라이브에 {1} 만 남습니다 (남겨 두기로 한 공간 {2}). 계속할까요?	This would leave only {1} free on drive {0} (you want to keep {2}). Continue?
+OneDrive 가 맞추는 폴더는 옮기지 않습니다. 연결을 따라가지 않아 온라인에서 지워질 수 있습니다.	Folders synced by OneDrive are not moved. OneDrive does not follow links and could delete them online.
+OneDrive 안으로는 옮길 수 없습니다.	Folders can't be moved into OneDrive.
+SwiftHaul 이 쓰는 폴더가 들어 있어 옮길 수 없습니다.	This contains a folder SwiftHaul itself uses, so it can't be moved.
+Windows 가 쓰는 폴더라 옮기면 안 됩니다.	Windows uses this folder. It must not be moved.
+Windows 복구에 쓰는 파일	Used for Windows recovery
+Windows 업데이트가 받은 것. Windows 설정 › 시스템 › 저장소에서 지우세요	Downloaded by Windows Update. Remove it in Windows Settings › System › Storage
+Windows 와 보안 프로그램의 자료	Data of Windows and its security programs
+Windows 의 임시 파일. Windows 설정 › 시스템 › 저장소에서 지우세요	Temporary files of Windows. Remove them in Windows Settings › System › Storage
+{0} 드라이브가 연결되어 있지 않습니다	Drive {0} is not connected
+같은 드라이브입니다. 다른 드라이브의 폴더를 고르세요.	This is the same drive. Choose a folder on another drive.
+게임 화면을 빨리 그리려고 만든 것. 지우면 처음 한 번 조금 느립니다	Made to draw games faster. After deleting, the first start is a little slower
+네트워크 폴더로는 옮길 수 없습니다. 연결이 이 PC 의 드라이브만 가리킬 수 있습니다.	Can't move to a network folder. The link can only point to drives of this PC.
+대상 드라이브가 NTFS 가 아니라서 권한과 시간을 그대로 담을 수 없습니다.	The target drive is not NTFS, so it can't keep permissions and times.
+드라이브 자체나 네트워크 폴더는 옮길 수 없습니다.	A whole drive or a network folder can't be moved.
+메모리가 모자랄 때 쓰는 파일	Used when memory runs low
+바탕 화면 · 문서 · 다운로드 같은 폴더 자체는 Windows 의 방법으로 옮기세요: 폴더 오른쪽 클릭 › 속성 › 위치. 안에 있는 폴더는 여기서 옮길 수 있습니다.	Move Desktop, Documents, Downloads and the like the Windows way: right-click the folder › Properties › Location. Folders inside them can be moved here.
+받아 둔 것이라 지워도 필요할 때 다시 받습니다	Downloaded copies. They are downloaded again when needed
+받은 파일. 필요 없는 것을 골라 지우거나 옮기세요	Your downloads. Pick what you no longer need and delete or move it
+복원 지점과 색인. Windows 가 관리합니다	Restore points and index, managed by Windows
+뺄 수 있는 드라이브입니다. 빼 두면 이 폴더를 쓰는 프로그램이 파일을 찾지 못합니다.	This drive can be unplugged. While it is, programs that use this folder won't find their files.
+설치한 프로그램. 안 쓰는 것은 Windows 설정 › 앱에서 제거하세요	Installed programs. Uninstall unused ones in Windows Settings › Apps
+스토어 앱. Windows 설정 › 앱에서 옮기거나 지우세요	Store apps. Move or remove them in Windows Settings › Apps
+스토어 앱의 자료. 앱마다 그 앱에서 지우세요	Data of Store apps. Clear it inside each app
+앞 버전의 Windows. 되돌릴 일이 없으면 Windows 설정 › 시스템 › 저장소에서 지우세요	The previous Windows. If you won't go back, remove it in Windows Settings › System › Storage
+여러 프로그램이 함께 쓰는 폴더라 통째로는 옮기지 않습니다. 안에 있는 폴더를 하나씩 옮기세요.	Many programs share this folder, so it is not moved as a whole. Move the folders inside it one by one.
+이 드라이브의 형식(FAT · exFAT)에는 연결을 만들 수 없습니다.	Links can't be made on this kind of drive (FAT, exFAT).
+최대 절전 모드와 빠른 시작이 쓰는 파일	Used by hibernation and fast startup
+프로그램이 멈췄을 때 남긴 기록. 보낼 일이 없으면 지워도 됩니다	Left behind when a program crashed. Safe to delete unless you want to send it to someone
+프로그램이 쓰고 남긴 임시 파일. 쓰는 중인 것은 지워지지 않습니다	Temporary files left by programs. Files in use are not deleted
+휴지통. 비우면 그만큼 자리가 생깁니다	Recycle Bin. Emptying it frees this space
+relocate --list | --back <앞의 폴더> | --mend <앞의 폴더>	relocate --list | --back <original folder> | --mend <original folder>
+relocate <폴더> <다른 드라이브의 폴더>	relocate <folder> <folder on another drive>
+space <드라이브 · 폴더> [-n 20] [--files]	space <drive or folder> [-n 20] [--files]
+끝나지 못한 작업이 없습니다.	There are no unfinished jobs.
+모두 {0} · 파일 {1}개	Total {0} · {1} files
+무엇이 자리를 차지하는지 큰 것부터 (--files = 큰 파일)	What takes up space, largest first (--files = large files)
+무엇인가요	What is it
+볼 드라이브나 폴더를 주세요. 예: swifthaul space C:\	Name a drive or folder. Example: swifthaul space C:\
+쓰다 만 파일 {0}개를 치웠습니다.	Removed {0} half-written files.
+앞의 자리	Original place
+앞의 폴더를 주세요.	Name the original folder.
+열 수 없는 폴더 {0}개는 빠졌습니다.	{0} folders could not be opened and are missing here.
+옮겨 둔 폴더 보기 · 도로 가져오기 · 연결 다시 만들기	List moved folders, bring one back, make its link again
+옮겨 둔 폴더가 아닙니다: {0}	This is not a moved folder: {0}
+옮겨 둔 폴더가 없습니다.	There are no moved folders.
+옮긴 곳	Now in
+옮길 폴더와 옮길 곳을 주세요. 예: swifthaul relocate C:\게임\이름 D:\옮긴 폴더	Name the folder and where it should go. Example: swifthaul relocate C:\Games\Name D:\Moved
+자리 남기고 옮기기: 옮긴 뒤 앞의 자리에 연결을 남김. 프로그램은 앞의 경로 그대로 씀	Move and leave a link in the original place. Programs keep using the old path
+전원이 나가거나 드라이브가 빠져 멈춘 복사 · 이동을 이어서 (--clean = 쓰다 만 것만 치움)	Continue copies and moves that stopped at a power cut or a removed drive (--clean = only remove half-written files)
+훑는 중 · 파일 {0}개 · {1}	Reading · {0} files · {1}
+정션은 이 PC 의 드라이브만 가리킬 수 있습니다.	A junction can only point to drives of this PC.
+{0} 에 시작했지만 전원이 나가거나, 앱이 꺼지거나, 드라이브가 빠져 멈췄습니다. 다 옮긴 것은 건너뛰고 나머지만 합니다.	Started {0}, then stopped by a power cut, a closed app or a removed drive. What is already done is skipped; only the rest is done.
+결과 저장…	Save report…
+공간	Space
+끝나지 못한 작업	Unfinished job
+나중에	Later
+쓰다 만 것만 치우기	Only remove half-written files
+쓰다 만 임시 파일만 지웁니다. 다 옮긴 파일과 원본은 그대로 둡니다. 이 작업은 더 이어서 할 수 없습니다.	Only half-written temporary files are deleted. Finished files and originals stay. This job can no longer be continued.
+이어서 하기	Continue
+지난번에 끝나지 못한 작업이 {0}개 있습니다. 이어서 할 수 있습니다.	Unfinished jobs from last time: {0}. You can continue them.
+치우기	Remove
+{0} 파일처럼 보이지만 실행되는 파일입니다	It looks like a {0} file but is a program
+글자 방향을 뒤집는 글자가 들어 있어, 보이는 확장자가 진짜가 아닐 수 있습니다	It contains characters that reverse the writing direction, so the ending you see may not be the real one
+긴 빈칸 뒤에 진짜 확장자가 숨어 있습니다	The real ending is hidden behind a long gap
+눈에 보이지 않는 글자가 들어 있습니다	It contains invisible characters
+이 이름으로는 저장할 수 없습니다: {0}	Can't save under this name: {0}
+… {0}개 더	… {0} more
+건너뜀	Skipped
+걸린 시간	Time taken
+끝	End
+미러	Mirror
+실패	Failed
+알림	Note
+옮긴 크기	Copied
+이름만 바꿈	Renamed only
+작업 결과	Job report
+진행 중	Running
+디스크에 적히지 않음	Not written to the disk
+그래도 열기	Open anyway
+열지 않기	Don't open
+이 파일의 이름이 수상합니다.\n\n{0}\n\n{1}. 누가 보냈는지 모르면 열지 마세요.	The name of this file is suspicious.\n\n{0}\n\n{1}. Don't open it unless you know who sent it.
+npm 이 받은 것. 지워도 npm install 로 다시 생깁니다	Downloaded by npm. "npm install" brings it back
+가상 컴퓨터의 디스크. 그 프로그램에서 옮기거나 지우세요	Disk of a virtual machine. Move or delete it in that program
+그대로 두세요	Leave alone
+디스크 이미지. 설치가 끝났으면 필요 없을 수 있습니다	Disk image. Possibly no longer needed after installing
+보고 정하세요	Take a look
+설치 파일. 이미 설치했으면 필요 없을 수 있습니다	Installer. Possibly no longer needed after installing
+옮길 수 있음	Can be moved
+자리를 남기고 다른 드라이브로	to another drive, leaving a link
+지워도 됨	Safe to delete
+파이썬이 만든 임시 파일. 지워도 다시 생깁니다	Made by Python. It is created again when needed
+'다시 보기' 를 누르면 드라이브를 훑습니다. 읽기만 합니다.	Choose "Read again" to go through the drive. Nothing is changed.
+(이 폴더의 파일)	(files in this folder)
+SwiftExplorer 로 열기	Open in SwiftExplorer
+{0} 중 {1} 남음	{1} of {0} free
+{0}\n\n폴더를 다른 드라이브로 옮기고 이 자리에는 연결을 남깁니다. 프로그램은 앞의 경로 그대로 쓰고, '공간 › 옮겨 둔 폴더' 에서 언제든 도로 가져올 수 있습니다. 이 폴더를 쓰는 프로그램은 먼저 닫아 주세요. 게임은 그 게임의 실행기에 옮기기가 있으면 그쪽이 더 좋습니다.	{0}\n\nMoves the folder to another drive and leaves a link here. Programs keep using the old path, and you can bring it back any time under Space › Moved folders. Close the programs that use this folder first. For games, prefer the move function of their own launcher if there is one.
+{0}개 · 모두 {1}	{0} folders · {1} in total
+도로 가져오기…	Bring back…
+마지막으로 바뀜	Last changed
+멈췄습니다.	Stopped.
+목록에서만 뺍니다. 폴더와 연결은 그대로 두고, 여기서 도로 가져올 수는 없게 됩니다.\n\n{0}	Only removes it from this list. The folder and its link stay, but you can no longer bring it back from here.\n\n{0}
+비율	Share
+아직 없습니다. '폴더별' 에서 큰 폴더를 골라 '자리 남기고 옮기기' 를 누르세요.	None yet. Pick a large folder under "Folders" and choose "Move and leave a link".
+앞의 자리로 도로 가져옵니다.\n\n{0}\n→ {1}\n\n{2}. 이 폴더를 쓰는 프로그램은 먼저 닫아 주세요.	Brings the folder back to its original place.\n\n{0}\n→ {1}\n\n{2}. Close the programs that use it first.
+앞의 자리에 연결을 남기고 다른 드라이브로 옮긴 폴더입니다. 프로그램은 앞의 경로 그대로 씁니다.	Folders moved to another drive with a link left behind. Programs keep using the old path.
+연결 다시 만들기	Make the link again
+열 수 없음	no access
+옮겨 둔 폴더	Moved folders
+옮기기	Move
+옮긴 날	Moved on
+옮길 곳 (이 폴더 안에 같은 이름으로)	Move to (inside this folder, same name)
+옮길 곳 고르기	Choose where to move it
+이 드라이브에서 가장 큰 파일들	The largest files on this drive
+있는 곳	Location
+자리 남기고 옮기기…	Move and leave a link…
+자리 남기고 다른 드라이브로 옮기기…	Move to another drive and leave a link…
+지우지 못했습니다.	Could not delete it.
+큰 파일	Large files
+파일 {0}개 · {1} 에 훑음. 두 번 누르면 안으로, Backspace 로 위로.	{0} files · read at {1}. Double-click to go in, Backspace to go up.
+훑는 중…	Reading…
+휴지통으로 보낸 것은 휴지통을 비워야 자리가 생깁니다.	Space is freed only when you empty the Recycle Bin.
+휴지통으로 보낼까요?\n\n{0}\n{1}\n\n휴지통을 비우기 전에는 되살릴 수 있고, 비워야 자리가 생깁니다.	Move this to the Recycle Bin?\n\n{0}\n{1}\n\nYou can restore it until you empty the bin. Space is freed only then.
+휴지통으로…	Recycle Bin…
+원본이 남아 있지 않습니다 (이미 다 옮겨졌거나 지워짐)	No originals are left (already moved or deleted)
+다른 드라이브의 폴더를 고르세요.	Choose a folder on another drive.
+남은 공간 {0}	{0} free
+Windows 드라이브에 남겨 둘 공간	Keep free on the Windows drive
+보지 않음	Don't check
+복사 · 이동이 끝났을 때 이보다 적게 남을 것이면 디스크를 채우기 전에 먼저 묻습니다.	If a copy or move would leave less than this, you are asked before the disk fills up.
+폴더별	Folders
+  --keep-free <GB>  --report <파일>	  --keep-free <GB>  --report <file>
+대상에 남겨 둘 공간 (모자라면 먼저 물음) · 결과를 글(.txt)이나 표(.csv)로 저장	Space to keep free on the target (asks first if short) · save the result as text (.txt) or table (.csv)
+옮길 수 없는 파일이 섞여 있어 멈췄습니다.	Stopped, because it contains files that can't be moved.
+디스크가 연결된 자리 자체는 옮길 수 없습니다.	The place where a disk is mounted can't be moved itself.
+시스템이 쓰는 폴더라 옮기면 안 됩니다.	The system uses this folder. It must not be moved.
+네트워크 폴더로는 옮길 수 없습니다. 늘 연결되어 있는 디스크를 고르세요.	Can't move to a network folder. Choose a disk that is always connected.
+대상 디스크의 형식이 권한과 링크를 그대로 담을 수 없습니다 (FAT · exFAT · NTFS).	The file system of the target can't keep permissions and links (FAT, exFAT, NTFS).
+대상 디스크에 쓸 수 없습니다.	The target disk can't be written to.
+켤 때마다 저절로 연결되는 디스크가 아니면, 연결하기 전에는 이 폴더를 쓰는 프로그램이 파일을 찾지 못합니다.	Unless this disk is mounted automatically at every start, programs that use this folder won't find their files until you mount it.
+프로그램이 만든 임시 파일. 지워도 다시 생깁니다	Temporary files made by programs. They are created again
+꾸러미 관리자가 받아 둔 것. 그 명령으로 치우세요 (apt clean · dnf clean all · pacman -Sc)	Downloaded by the package manager. Clean it with its own command (apt clean, dnf clean all, pacman -Sc)
+시스템 기록. journalctl --vacuum-size 로 줄이세요	System logs. Shrink them with journalctl --vacuum-size
+도커. docker system prune 으로 치우세요	Docker. Clean up with docker system prune
+플랫팩 앱. 안 쓰는 것은 flatpak uninstall --unused 로	Flatpak apps. Remove unused ones with flatpak uninstall --unused
+임시 파일. 다시 켜면 대개 비워집니다	Temporary files. Usually emptied at restart
+시스템 파일	System files
+시스템 디스크에 남겨 둘 공간	Keep free on the system disk
+무엇이 디스크를 채우는지 보고, 자리를 남긴 채 옮깁니다. 보는 것은 읽기만 합니다.	See what fills the disk and move folders while leaving a link. Looking changes nothing.
+파일 수	Files

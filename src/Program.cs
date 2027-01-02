@@ -28,7 +28,7 @@ namespace MapNow
             FolderHandler.TestSetup(); if (AutoStart.Handle(args, out int ac)) return ac;
             if (Updater.HandleApplyUpdate(args)) return 0;
             if (args.Length >= 2 && args[0] == "--shot-setup") { SetupWizard.Shot(args); return 0; }
-            if (args.Length >= 2 && args[0] == "--shot") { DevShot.Run(args, () => { MainForm.Demo(); return new MainForm(null); }); return 0; }
+            if (args.Length >= 2 && args[0] == "--shot") { if (args.Contains("--mv")) Modes.Now = Modes.MV; DevShot.Run(args, () => { MainForm.Demo(); return new MainForm(null); }); return 0; }
             if (args.Length > 0 && args[0] == "--preview-host") return PreviewHost.Run(args);
             if (args.Length > 0 && args[0].StartsWith("--index-")) return ServiceSetup.Admin(args);
             if (args.Length > 0 && args[0] == "--win11-trust") return Win11Menu.TrustCli(true);
@@ -161,7 +161,7 @@ namespace MapNow
                 {
                     case "copy": case "cp": case "c": return CopyCmd(a, OpKind.Copy);
                     case "move": case "mv": case "m": return CopyCmd(a, OpKind.Move);
-                    case "disk": case "disks": return DiskCmd(a);
+                    case "disk": case "disks": return DiskCmd(a); case "space": return HaulCli.Space(a); case "relocate": return HaulCli.Relocate(a); case "resume": return HaulCli.Resume(a);
                     case "devices": case "device": return DevicesCmd();
                     case "shell": return ShellCmd(a); case "folders": return FolderCli.Run(a);
                     case "find": case "search": case "f": return FindCli.Run(a);
@@ -192,9 +192,11 @@ namespace MapNow
                 ("  -t <작업자 수>  --buf <MB>  --buffered | --unbuffered", "성능 (기본: 디스크 종류(SSD · HDD · 네트워크)를 보고 자동)"),
                 ("  -x <패턴>  --retries <횟수>  --acl  --no-times  --no-attrs  --no-streams", "빼기(* ?) · 다시 시도 · 권한(ACL) 복사 · 시간 · 속성 · 추가 데이터 흐름(ADS) 보존 끄기"),
                 ("  --limit <MB/s>  --quiet", "속도 제한 · 뒤에서 조용히 (다른 프로그램이 버벅이지 않게 우선순위 낮춤)"),
+                ("  --keep-free <GB>  --report <파일>", "대상에 남겨 둘 공간 (모자라면 먼저 물음) · 결과를 글(.txt)이나 표(.csv)로 저장"),
                 ("  --eject", "다 끝나면 대상 USB · SD 카드를 안전하게 꺼내기"),
                 ("  --streams <줄 수>  --mtp", "휴대폰 ADB 동시 줄 수 (기본 8) · ADB 대신 MTP 로"),
                 ("devices", "USB · SD 카드와 휴대폰 · 기기(MTP) 목록 — 휴대폰은 mtp:기기\\저장소\\폴더 로 씀"),
+                (HaulCli.Help[0], HaulCli.Help[1]), (HaulCli.Help[2], HaulCli.Help[3]), (HaulCli.Help[4], HaulCli.Help[5]), (HaulCli.Help[6], HaulCli.Help[7]),
                 ("disk <경로>...", "디스크 종류 · 물리 디스크 번호 · 자동으로 고를 설정 보기"),
                 (FindCli.Help[0], FindCli.Help[1]), (FindCli.Help[2], FindCli.Help[3]), (FindCli.Help[4], FindCli.Help[5]), (FindCli.Help[6], FindCli.Help[7]), (FindCli.Help[8], FindCli.Help[9]), (FindCli.Help[10], FindCli.Help[11]), (FindCli.Help[12], FindCli.Help[13]),
                 ("start search [찾기 말] | mv | command | bar", "그 모드로 열기 (bar = 찾기 막대)"),
@@ -286,7 +288,7 @@ namespace MapNow
             if (th != null) s.Threads = Math.Max(1, int.Parse(th));
             if (buf != null) s.BufMB = Math.Max(1, int.Parse(buf));
             if (rt != null) s.Retries = Math.Max(0, int.Parse(rt));
-            string lim = Cli.Opt(a, "--limit"); if (lim != null) s.LimitMBps = Math.Max(1, int.Parse(lim));
+            string kf = Cli.Opt(a, "--keep-free"); if (kf != null) s.KeepFree = (long)Math.Max(0, int.Parse(kf)) << 30; string rp = Cli.Opt(a, "--report"); string lim = Cli.Opt(a, "--limit"); if (lim != null) s.LimitMBps = Math.Max(1, int.Parse(lim));
             s.Quiet = Cli.Flag(a, "--quiet");
             s.Eject = Cli.Flag(a, "--eject");
             string ns = Cli.Opt(a, "--streams"); if (ns != null) Adb.StreamsOverride = Math.Max(1, Math.Min(32, int.Parse(ns)));
@@ -313,7 +315,12 @@ namespace MapNow
             if (missing.Count > 0) { Cli.Err(I18n.F("찾을 수 없음: {0}", string.Join(", ", missing))); return 2; }
             if (s.Mirror && s.MirrorPurge && !Cli.Yes && !Cli.Confirm(I18n.T("--purge: 대상에만 있는 파일을 휴지통을 거치지 않고 바로 지웁니다. 계속할까요?"))) return 1;
 
-            var job = new Job(s);
+            return Follow(s, rp);
+        }
+        /// <summary>작업 하나를 명령 줄에서 하고 진행 · 결과를 보여 줌</summary>
+        internal static int Follow(JobSpec s, string rp)
+        {
+            var op = s.Op; var job = new Job(s);
             bool interactive = !Console.IsInputRedirected && !Cli.Quiet;
             job.Ask = (j, ci) =>
             {
@@ -338,7 +345,7 @@ namespace MapNow
                 string eta = job.ScanDone && spd > 0 && job.WorkTotal > job.Work ? Eta((job.WorkTotal - job.Work) / spd) : "";
                 Cli.Progress(I18n.F("{0} {1}%  {2}/{3}  {4}/s  {5}  {6}", I18n.T(op == OpKind.Move ? "이동" : "복사"), pct.ToString("0.0"), Kit.Size(job.DoneBytes), Kit.Size(job.TotalBytes) + (job.ScanDone ? "" : "+"), Kit.Size(spd), eta, job.Current != null ? Path.GetFileName(job.Current) : ""));
             }
-            Cli.ProgressEnd();
+            Cli.ProgressEnd(); if (rp != null) File.WriteAllText(Path.GetFullPath(rp), rp.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? Report.Csv(job) : Report.Text(job), new System.Text.UTF8Encoding(true));
             double secs = Math.Max(0.001, job.Elapsed.TotalSeconds);
             if (Cli.Json)
             {

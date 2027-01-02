@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using NowKit;
@@ -91,6 +92,9 @@ namespace MapNow
             return ok;
         }
 
+        public static bool Exists(string p) => Nix.Stat(p) != null;
+        /// <summary>끼우는 디스크가 놓이는 자리 (/media/나/이름 · /run/media/나/이름 · /mnt/이름). 그 밖은 "/". 지금 연결되지 않았어도 알 수 있게 이름으로</summary>
+        public static string MountOf(string p) { var a = p.Split('/'); int n = p.StartsWith("/run/media/") ? 5 : p.StartsWith("/media/") ? 4 : p.StartsWith("/mnt/") ? 3 : 0; return n == 0 || a.Length < n ? "/" : string.Join("/", a.Take(n)); }
         /// <summary>폴더 하나의 이름들. 다 읽지 못하면 예외 (읽다 만 목록을 '전부' 로 보지 않게)</summary>
         public static List<string> Names(string dir)
         {

@@ -23,9 +23,19 @@ namespace MapNow
             if (kind == 0) { if (!link.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) link += ".lnk"; if (Native.Exists(link)) return I18n.F("이미 있음: {0}", link); ShellLink.Create(link, target); return null; }
             if (Native.Exists(link)) return I18n.F("이미 있음: {0}", link);
             if (kind == 1) { if (dir) return I18n.T("하드 링크는 파일에만 만들 수 있습니다 (폴더는 정션)."); if (!Native.SameVolume(Path.GetDirectoryName(link), target)) return I18n.T("하드 링크는 같은 드라이브 안에서만 됩니다."); return CreateHardLinkW(Native.L(link), Native.L(target), IntPtr.Zero) ? null : new Win32Exception().Message; }
-            if (kind == 3) { if (!dir) return I18n.T("정션은 폴더에만 만들 수 있습니다."); return Kit.Run("cmd.exe", "/d /c mklink /J \"" + link + "\" \"" + target + "\"", out var o, 15000, Encoding.Default) == 0 ? null : o.Trim(); }
+            if (kind == 3) { if (!dir) return I18n.T("정션은 폴더에만 만들 수 있습니다."); return Junction(link, target); }
             if (Native.CreateSymbolicLinkW(link, target, (dir ? 1u : 0u) | 2u) && Native.Exists(link)) return null; int e = Marshal.GetLastWin32Error();
             if (e == 1314) { Elevate("--fm-admin", "symlink", link, target); return Native.Exists(link) ? null : I18n.T("관리자 권한을 허용해야 합니다."); } return new Win32Exception(e).Message;
+        }
+        // ── 정션: 직접 만듦 (명령 프롬프트를 거치면 % 가 든 이름이 바뀜) ──
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint code, byte[] i, int il, byte[] o, int ol, out int ret, IntPtr ov);
+        /// <summary>정션을 만듦. 됐으면 null, 아니면 까닭 (만들다 만 빈 폴더는 남기지 않음)</summary>
+        public static string Junction(string link, string target)
+        {
+            string t = Path.GetFullPath(target); if (t.StartsWith(@"\\")) return I18n.T("정션은 이 PC 의 드라이브만 가리킬 수 있습니다."); byte[] s = Encoding.Unicode.GetBytes(@"\??\" + t), p = Encoding.Unicode.GetBytes(t); int data = 8 + s.Length + 2 + p.Length + 2; if (data > 16000) return I18n.T("경로가 너무 깁니다."); var b = new byte[8 + data];
+            void U16(int at, int v) { b[at] = (byte)v; b[at + 1] = (byte)(v >> 8); } b[3] = 0xA0; b[0] = 3; U16(4, data); U16(8, 0); U16(10, s.Length); U16(12, s.Length + 2); U16(14, p.Length); s.CopyTo(b, 16); p.CopyTo(b, 16 + s.Length + 2);
+            if (!Native.CreateDirectoryW(Native.L(link), IntPtr.Zero)) return new Win32Exception().Message; int e = 0; using (var h = Native.CreateFileW(Native.L(link), Native.GENERIC_WRITE, 0, IntPtr.Zero, Native.OPEN_EXISTING, Native.FLAG_BACKUP | Native.FLAG_OPEN_REPARSE, IntPtr.Zero)) if (h.IsInvalid || !DeviceIoControl(h, 0x900A4, b, b.Length, null, 0, out _, IntPtr.Zero)) e = Marshal.GetLastWin32Error();
+            if (e != 0) { Native.RemoveDirectoryW(Native.L(link)); return new Win32Exception(e).Message; } return null;
         }
         /// <summary>링크가 가리키는 곳</summary>
         public static string Target(string p) { try { if (p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return ShellLink.Target(p); using (var h = Native.CreateFileW(Native.L(p), 0, 7, IntPtr.Zero, 3, Native.FLAG_BACKUP, IntPtr.Zero)) { if (h.IsInvalid) return null; var b = new StringBuilder(2048); if (GetFinalPathNameByHandleW(h, b, b.Capacity, 0) == 0) return null; var s = b.ToString(); return s.StartsWith(@"\\?\UNC\") ? @"\\" + s.Substring(8) : s.StartsWith(@"\\?\") ? s.Substring(4) : s; } } catch { return null; } }

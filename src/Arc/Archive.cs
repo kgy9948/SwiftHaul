@@ -93,15 +93,29 @@ namespace ZipNow
         public static Func<ZEntry, bool> Selector(IEnumerable<string> names)
         {
             if (names == null) return null;
-            var set = names.Select(n => n.TrimEnd('/')).ToList();
-            return e => set.Any(s => e.Name.TrimEnd('/').Equals(s, StringComparison.OrdinalIgnoreCase) || e.Name.StartsWith(s + "/", StringComparison.OrdinalIgnoreCase));
+            string Bare(string n) { while (n.StartsWith("./", StringComparison.Ordinal)) n = n.Substring(2); return n.TrimEnd('/'); }   // 'tar -C 폴더 .' 으로 만든 것은 이름이 ./ 로 시작
+            var set = names.Select(Bare).ToList();
+            return e => { string m = Bare(e.Name); return set.Any(s => m.Equals(s, StringComparison.OrdinalIgnoreCase) || m.StartsWith(s + "/", StringComparison.OrdinalIgnoreCase)); };
         }
 
         /// <summary>풀기 · 검사(test). 고른 것이 없거나, 하나도 확인하지 못했거나, 일부만 풀렸으면 오류로 알림 (빈 결과를 '이상 없음' 으로 여기지 않게)</summary>
         public static OpResult Extract(Arc a, string dest, IList<string> names, Conflict conflict, Prog prog, CancellationToken ct, bool test = false)
         {
             var only = Selector(names); if (names != null && !a.Entries.Any(only)) throw new FileNotFoundException(NowKit.I18n.F("압축 파일에 없는 항목: {0}", string.Join(", ", names.Take(5))));
-            long want = a.Entries.Count(e => !e.IsDir && (only == null || only(e))); var r = Extract_(a, dest, names, only, conflict, prog, ct, test); if (a.Broken != null) r.Errors.Insert(0, a.Broken);
+            long want = a.Entries.Count(e => !e.IsDir && (only == null || only(e)));
+            if (!test)
+            {
+                // 풀기 전에: 다 풀 자리가 있는지 (작은 압축 파일이 풀면 디스크를 채우는 일이 없게)
+                long need = 0; foreach (var e in a.Entries) if (!e.IsDir && e.USize > 0 && (only == null || only(e))) { need += e.USize; if (need < 0) { need = long.MaxValue; break; } } long free = MapNow.Engine.FreeOf(dest);
+                if (free >= 0 && need > free) throw new IOException(NowKit.I18n.F("풀면 {0} 가 되는데 그 드라이브에는 {1} 만 남아 있습니다. 아무것도 풀지 않았습니다.", NowKit.Kit.Size(need), NowKit.Kit.Size(free)));
+            }
+            string mark = test ? null : MapNow.Safe.Mark(a.Path); _mark = mark; try { return Extract__(a, dest, names, only, want, conflict, prog, ct, test); } finally { _mark = null; }
+        }
+        /// <summary>압축 파일이 인터넷에서 받은 것이면: 풀어낸 파일에도 붙일 표시</summary>
+        [ThreadStatic] internal static string _mark;
+        static OpResult Extract__(Arc a, string dest, IList<string> names, Func<ZEntry, bool> only, long want, Conflict conflict, Prog prog, CancellationToken ct, bool test)
+        {
+            var r = Extract_(a, dest, names, only, conflict, prog, ct, test); if (a.Broken != null) r.Errors.Insert(0, a.Broken);
             if (a.Entries.Count == 0) r.Errors.Add(NowKit.I18n.T("압축 파일 안에 아무것도 없습니다")); else if (test && want == 0) r.Errors.Add(NowKit.I18n.T("파일이 하나도 없어 확인한 것이 없습니다")); else if (r.Errors.Count == 0 && r.Files + r.Skipped < want) r.Errors.Add(NowKit.I18n.F("파일 {0}개 가운데 {1}개만 처리했습니다", want, r.Files + r.Skipped)); return r;
         }
         static OpResult Extract_(Arc a, string dest, IList<string> names, Func<ZEntry, bool> only, Conflict conflict, Prog prog, CancellationToken ct, bool test)
@@ -130,7 +144,10 @@ namespace ZipNow
         static OpResult Merge(string from, string dest, Func<ZEntry, bool> only, Conflict conflict)
         {
             var res = new OpResult();
-            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            var all = new List<string>(); var dirs = new List<string>(); Walk(from);
+            // 압축 파일 안의 연결(심볼릭 링크 · 정션)은 따라가지도 옮기지도 않음: 가리키는 곳의 파일을 가져오거나, 그 너머에 쓰게 되지 않게
+            void Walk(string d) { foreach (var x in MapNow.Native.List(d).ToList()) { string p = d + "\\" + x.Name; if (MapNow.Native.IsLink(x)) { if (only == null || only(new ZEntry { Name = p.Substring(from.Length + 1).Replace('\\', '/') })) res.Errors.Add(p.Substring(from.Length + 1) + ": " + NowKit.I18n.T("다른 곳을 가리키는 연결이라 풀지 않았습니다")); } else if ((x.Attr & MapNow.Native.A_DIR) != 0) { dirs.Add(p); Walk(p); } else all.Add(p); } }
+            foreach (var f in all)
             {
                 string rel = f.Substring(from.Length + 1).Replace('\\', '/');
                 if (only != null && !only(new ZEntry { Name = rel })) continue;
@@ -146,12 +163,12 @@ namespace ZipNow
                         else File.SetAttributes(target, FileAttributes.Normal);
                     }
                     long len = new FileInfo(f).Length;
-                    if (!MapNow.Native.MoveFileExW(MapNow.Native.L(f), MapNow.Native.L(target), conflict == Conflict.Overwrite ? MapNow.Native.MOVEFILE_REPLACE_EXISTING : 0)) throw MapNow.Native.Err(null, target);
+                    if (!MapNow.Native.MoveFileExW(MapNow.Native.L(f), MapNow.Native.L(target), conflict == Conflict.Overwrite ? MapNow.Native.MOVEFILE_REPLACE_EXISTING : 0)) throw MapNow.Native.Err(null, target); MapNow.Safe.SetMark(target, _mark);
                     res.Files++; res.Bytes += len;
                 }
                 catch (Exception ex) { res.Errors.Add(rel + ": " + ex.Message); }
             }
-            foreach (var d in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+            foreach (var d in dirs)
             {
                 string rel = d.Substring(from.Length + 1).Replace('\\', '/');
                 if (only != null && !only(new ZEntry { Name = rel })) continue;
@@ -177,12 +194,13 @@ namespace ZipNow
             using (var o = test ? Stream.Null : new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
             {
                 var buf = new byte[1 << 20]; int n;
-                while ((n = z.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); o.Write(buf, 0, n); done += n; prog?.Invoke(done, total, a.Entries[0].Name); }
+                while ((n = z.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); if (!test && done >> 26 != (done + n) >> 26 && MapNow.Engine.FreeOf(dest) is long fr && fr >= 0 && fr < 256L << 20) throw new IOException(NowKit.I18n.T("디스크가 거의 차서 풀기를 멈췄습니다")); o.Write(buf, 0, n); done += n; prog?.Invoke(done, total, a.Entries[0].Name); }
             }
             // 끝에 적힌 크기와 견줌: 잘렸거나, 여러 조각을 이어 붙인 파일이면 앞부분만 풀린 것
             if ((uint)done != (uint)a.Entries[0].USize) throw new InvalidDataException(a.Entries[0].Name + ": " + NowKit.I18n.T("크기가 맞지 않습니다 (잘렸거나 여러 조각을 이어 붙인 gz)"));
             if (!test) { if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal); if (!MapNow.Native.MoveFileExW(MapNow.Native.L(part), MapNow.Native.L(target), conflict == Conflict.Overwrite ? MapNow.Native.MOVEFILE_REPLACE_EXISTING : 0)) throw MapNow.Native.Err(null, target); } whole = true;
             } finally { if (!test && !whole) try { File.Delete(part); } catch { } }   // 깨진 파일이면 있던 것을 그대로 둠
+            if (!test) MapNow.Safe.SetMark(target, _mark);
             res.Files = 1; res.Bytes = done; res.Time = sw.Elapsed;
             return res;
         }
