@@ -57,7 +57,7 @@ namespace MapNow
         {
             Looks.Changed += () => Post(NewLook); _hot = new Hotkey(Handle, 0x51F1); _hotx = new Hotkey(Handle, 0x51F2); Post(JumpList.Soon); Ops.Queue = s => MainForm.StartQuiet(s); Kit.ShowRequested += () => Post(() => Open(null)); Kit.RebuildRequested += () => Post(Rebuild); { var sc = App.Test.Length > 0 ? Environment.GetEnvironmentVariable("SWIFT_SCALE") : null; if (sc != null) T.UiScale = float.Parse(sc, System.Globalization.CultureInfo.InvariantCulture); } T.DpiScale = T.FormScale(this);   /* 첫 창도 화면 배율대로 (제목 표시줄 높이가 창보다 먼저 정해짐) */ Shell.Listen(r => Post(() => Ask(r))); { var ft = new Timer { Interval = 900 }; ft.Tick += (s, e) => { ft.Dispose(); FindCli.Listen(); }; ft.Start(); } Updater.StateChanged += () => Post(TrayText); Ops.Touched += l => { var h = Hub.I; if (h != null) h.Touched(l.ToList()); };
             Application.ApplicationExit += (s, e) => Shut(); if (App.Test.Length == 0) System.Threading.Tasks.Task.Run(() => { try { AutoStart.Repair(); } catch (Exception ex) { Kit.Log("자동 실행 고치기: " + ex.Message); } }); ApplyHotkey(false); Takeover.Told += why => Post(() => { Waits(); try { _tray?.ShowBalloonTip(8000, "SwiftHaul", I18n.T("탐색기 창 넘겨받기를 멈췄습니다. 폴더는 탐색기에서 그대로 열립니다. 설정에서 다시 켤 수 있습니다."), ToolTipIcon.Warning); } catch { } }); Takeover.Apply(); if (_back) { Tray(true); if (Hotkey.Key.Length > 0) Hub.Start(); if (_first != null) Ask(_first); return; }
-            if (!DevShot.On) System.Threading.Tasks.Task.Run(() => { foreach (var s in Moves.Recover()) OpLog.Add(s); });   // 옮기다 만 폴더를 마무리하거나 되돌림
+            if (!DevShot.On) System.Threading.Tasks.Task.Run(() => { foreach (var s in Moves.Recover()) OpLog.Add(s); foreach (var s in Ren.Runner.Recover()) OpLog.Add(s); });   // 옮기다 만 폴더를 마무리하거나 되돌림
             if (_first != null) { var r = _first; _first = null; Ask(r); return; } var m = Modes.AtStart(); if (m == null && SetupWizard.Done) { m = ModePicker.Ask(null); if (m == null) { if (!Stay) { BeginInvoke(new Action(Close)); return; } return; } } Open(m ?? Modes.Command);
         }
         void Post(Action a) { if (IsDisposed || !IsHandleCreated) return; try { BeginInvoke(a); } catch { } }
@@ -72,9 +72,9 @@ namespace MapNow
         void Make(MainForm old) { if (old == null) MainForm.Fresh = true; Kit.Swap(old, () => new MainForm(null), nf => { Main = (MainForm)nf; nf.Activated += (s, e) => Modes.Last = Modes.Now; nf.FormClosed += (s, e) => { if (Main == nf) { Main = null; Closed_(); } }; }); }
         void Closed_() { if (!Stay || _exit) { Close(); return; } Tray(true); Hub.I?.Seen(_win?.Visible == true || _bar?.Visible == true); if (!_told && !Kit.GetBool("tray.told", false)) { _told = true; Kit.Set("tray.told", true); try { _tray.ShowBalloonTip(7000, "SwiftHaul", Hotkey.Key.Length == 0 && Takeover.Pref ? I18n.T("뒤에서 기다리며 탐색기가 여는 폴더 창을 넘겨받습니다. 완전히 끝내려면 이 아이콘을 오른쪽 클릭하세요.") : I18n.F("뒤에서 기다립니다. {0} 을(를) 누르면 바로 찾을 수 있습니다. 완전히 끝내려면 이 아이콘을 오른쪽 클릭하세요.", Hotkey.Key), ToolTipIcon.Info); } catch { } } Trim(); }
         /// <summary>창을 닫아도 남아 있어야 하는지</summary>
-        public bool Stay => !_exit && (ExWindow.All.Count > 0 || Takeover.Pref || Hotkey.Any && HotOn.Length + ExHotOn.Length + (_gameOff ? 1 : 0) > 0 || _back);
+        public bool Stay => !_exit && (ExWindow.All.Count > 0 || RenameWindow.Live.Count > 0 || Takeover.Pref || Hotkey.Any && HotOn.Length + ExHotOn.Length + (_gameOff ? 1 : 0) > 0 || _back);
         /// <summary>떼어 낸 창이 닫힘: 남은 창도 단축키도 없으면 끝냄</summary>
-        public void WindowGone() { if (_exit || _rb) return; if (Main == null && ExWindow.All.Count == 0 && !Stay) Close(); }
+        public void WindowGone() { if (_exit || _rb) return; if (Main == null && ExWindow.All.Count == 0 && RenameWindow.Live.Count == 0 && !Stay) Close(); }
         bool _torn; /// <summary>지난번에 떼어 둔 창들을 다시 (SwiftExplorer 를 처음 열 때 한 번)</summary>
         public void TornBack() { if (_torn) return; _torn = true; foreach (var w in ExStore.Torn.ToList()) if (!ExWindow.All.Any(x => x.X.W == w)) new ExWindow(w).Show(); if (ExWindow.All.Count > 0) Main?.Activate(); }
         /// <summary>폴더를 SwiftExplorer 의 새 탭으로 (열린 창이 없으면 본 창에). sel = 고를 것들 · reuse = 이미 그 폴더를 보는 탭이 있으면 그 탭으로. 물음 창이 떠 있어 쓸 수 없는 창이면 새 창에</summary>
@@ -108,7 +108,7 @@ namespace MapNow
         void Ask(Dictionary<string, object> r)
         {
             string op = MiniJson.Str(r, "op") ?? "ask"; if (op == "nop") return; if (op == "takeover") { Takeover.Apply(); return; } if (op == "folder") { Folder(MiniJson.Str(r, "dest") ?? "", MiniJson.Str(r, "ack")); return; } if (op == "mode") { var m = Modes.Of(MiniJson.Str(r, "mode")); var q = MiniJson.Str(r, "text"); if (m == Modes.Explorer && MiniJson.Bool(r, false, "new")) { NewWindow(string.IsNullOrEmpty(q) ? ExStore.HomeLoc : q); return; } if (m == Modes.Explorer && !string.IsNullOrEmpty(q)) { Explore(q); return; } var f = Open(m ?? Modes.Now);  if (m == Modes.Search && !string.IsNullOrEmpty(q)) f.Search?.SetText(q); return; }
-            if (op == "explore") { Explore(MiniJson.Str(r, "dest")); return; } if (op == "bar") { HotPressed("bar"); return; } if (op == "exit") { Exit(); return; } var main = Open(op == "open" ? Modes.Command : Modes.MV); main.Do(r);
+            if (op == "explore") { Explore(MiniJson.Str(r, "dest")); return; } if (op == "bar") { HotPressed("bar"); return; } if (op == "exit") { Exit(); return; } if (op == "rename") { RenameWindow.Open((MiniJson.Arr(MiniJson.Get(r, "src")) ?? new List<object>()).OfType<string>().ToList(), null, MiniJson.Bool(r, false, "tree")); return; } var main = Open(op == "open" ? Modes.Command : Modes.MV); main.Do(r);
         }
 
         // ── 단축키 ──
@@ -164,7 +164,7 @@ namespace MapNow
         }
         void TrayMenu()
         {
-            var m = new ContextMenuStrip { Renderer = new TMenuRenderer() }; foreach (var x in Modes.All) { var mm = x; m.Items.Add(x.Name, null, (s, e) => Open(mm)); } m.Items.Add(new ToolStripSeparator()); m.Items.Add(I18n.T("찾기 막대"), null, (s, e) => HotPressed("bar")); m.Items.Add(I18n.T("설정"), null, (s, e) => Open(null).ShowPage("settings")); if (Takeover.Pref) m.Items.Add(new ToolStripMenuItem(I18n.T("탐색기 창 넘겨받기 쉬기"), null, (s, e) => { Takeover.Paused = !Takeover.Paused; ((ToolStripMenuItem)s).Checked = Takeover.Paused; }) { Checked = Takeover.Paused }); m.Items.Add(new ToolStripSeparator()); m.Items.Add(I18n.T("끝내기"), null, (s, e) => Exit()); _tray.ContextMenuStrip = m;
+            var m = new ContextMenuStrip { Renderer = new TMenuRenderer() }; foreach (var x in Modes.All) { var mm = x; m.Items.Add(x.Name, null, (s, e) => Open(mm)); } m.Items.Add(new ToolStripSeparator()); m.Items.Add(I18n.T("찾기 막대"), null, (s, e) => HotPressed("bar")); m.Items.Add(I18n.T("이름 여러 개 바꾸기…"), null, (s, e) => RenameWindow.Open(null)); m.Items.Add(I18n.T("설정"), null, (s, e) => Open(null).ShowPage("settings")); if (Takeover.Pref) m.Items.Add(new ToolStripMenuItem(I18n.T("탐색기 창 넘겨받기 쉬기"), null, (s, e) => { Takeover.Paused = !Takeover.Paused; ((ToolStripMenuItem)s).Checked = Takeover.Paused; }) { Checked = Takeover.Paused }); m.Items.Add(new ToolStripSeparator()); m.Items.Add(I18n.T("끝내기"), null, (s, e) => Exit()); _tray.ContextMenuStrip = m;
         }
         void TrayText() { if (_tray == null) return; var s = "SwiftHaul" + (HotFailed ? "\n" + I18n.F("{0} 을(를) 쓸 수 없음", Hotkey.Key) : HotOn.Length > 0 ? "\n" + I18n.F("{0} = 찾기", HotOn) : "") + (ExHotOn.Length > 0 ? "\n" + ExHotOn + " = " + Modes.Explorer.Name : ""); _tray.Text = s.Length > 63 ? s.Substring(0, 63) : s; }
 

@@ -54,7 +54,7 @@ namespace MapNow
             if (string.Equals(dest.TrimEnd('\\', '/'), from.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) { if (move) return; Duplicate(f); return; }
             var spec = Prefs.Spec(move ? OpKind.Move : OpKind.Copy, new List<string>(), dest); spec.Conflict = (Conflict)Math.Max(0, cf.SelectedIndex); spec.Verify = vf.Checked; spec.Acl = acl.Checked; spec.Exclude = ex.Text.Split(';').Select(x => x.Trim()).Where(x => x.Length > 0).ToList(); if (Vfs.KindOf(dest) == Place.Local) Prefs.AddRecent(dest); Ops.Transfer(t, from, dest, move, spec); f.Act.Grid.SetMarks(new VItem[0]);
         }
-        public static void Duplicate(Fm f) { var spec = Prefs.Spec(OpKind.Copy, new List<string>(), f.Act.Loc); spec.Conflict = Conflict.Rename; Ops.Transfer(f.Act.Grid.Targets(), f.Act.Loc, f.Act.Loc, false, spec); }
+        public static void Duplicate(Fm f, int n = 1) => Ops.Dup(f.Act.Grid.Targets().Select(v => v.Path).ToList(), n);
         public static void Mkdir(Fm f)
         {
             TInput b1 = null; if (Dialogs.Custom(f.Host, "새 폴더", "여러 단계는 \\ 로, 여러 개는 ; 로 나눠 한 번에 만들 수 있습니다.", new[] { "만들기", "취소" }, b => { b1 = new TInput(460); b1.Text = f.Act.Grid.Current is VItem c && !c.Up ? c.Base : ""; b.Body.Controls.Add(b1); b1.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; b.Result = 0; b.Close(); } }; b.Shown += (s, e) => { b1.Box.Focus(); b1.Box.SelectAll(); }; }, 540) != 0) return;

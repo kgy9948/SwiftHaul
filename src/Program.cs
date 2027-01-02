@@ -40,7 +40,7 @@ namespace MapNow
                 try { Win11Menu.Apply(false, false); if (Kit.IsAdmin) Win11Menu.TrustCli(false); } catch { }
                 return 0;
             }
-            if (args.Length > 0 && (args[0] == "--copy-to" || args[0] == "--move-to" || args[0] == "--sendto" || args[0] == "--paste" || args[0] == "--drop")) return Verb(args[0], args.Skip(1).ToList());
+            if (args.Length > 0 && (args[0] == "--copy-to" || args[0] == "--move-to" || args[0] == "--sendto" || args[0] == "--rename" || args[0] == "--paste" || args[0] == "--drop")) return Verb(args[0], args.Skip(1).ToList());
             if (args.Length > 0 && args[0] == "--fm-admin") return Links.Admin(args);
             if (args.Length > 0 && args[0] == "--folder") return Verb("folder", args.Skip(1).ToList());
             if (args.Length == 1 && IsPlace(args[0])) return Verb("folder", args.ToList());   // 폴더 · 파일을 아이콘 위에 놓거나 '연결 프로그램' 으로 고름
@@ -103,9 +103,9 @@ namespace MapNow
                 }
                 else
                 {
-                    var paths = Shell.Collect(verb, a);
-                    if (paths == null || paths.Count == 0) return 0;   // 다른 MapNow 가 모아서 처리
-                    req = MiniJson.O("op", verb == "--copy-to" ? "copy" : verb == "--move-to" ? "move" : "ask", "src", paths.Cast<object>().ToList());
+                    var paths = verb == "--rename" && a.Count == 0 ? new List<string>() : Shell.Collect(verb, a);
+                    if (paths == null || paths.Count == 0 && a.Count > 0) return 0;   // 다른 MapNow 가 모아서 처리
+                    req = MiniJson.O("op", verb == "--copy-to" ? "copy" : verb == "--move-to" ? "move" : verb == "--rename" ? "rename" : "ask", "src", paths.Cast<object>().ToList());
                 }
             }
             catch (Exception ex) { Kit.Log("메뉴 작업 실패: " + ex); Gui(); Dialogs.Error(null, ex.Message); return 1; }
@@ -161,7 +161,7 @@ namespace MapNow
                 {
                     case "copy": case "cp": case "c": return CopyCmd(a, OpKind.Copy);
                     case "move": case "mv": case "m": return CopyCmd(a, OpKind.Move);
-                    case "disk": case "disks": return DiskCmd(a); case "space": return HaulCli.Space(a); case "relocate": return HaulCli.Relocate(a); case "resume": return HaulCli.Resume(a);
+                    case "disk": case "disks": return DiskCmd(a); case "space": return HaulCli.Space(a); case "relocate": return HaulCli.Relocate(a); case "resume": return HaulCli.Resume(a); case "rename": case "ren": return RenCli.Rename(a); case "copies": return RenCli.Many(a);
                     case "devices": case "device": return DevicesCmd();
                     case "shell": return ShellCmd(a); case "folders": return FolderCli.Run(a);
                     case "find": case "search": case "f": return FindCli.Run(a);
@@ -197,9 +197,10 @@ namespace MapNow
                 ("  --streams <줄 수>  --mtp", "휴대폰 ADB 동시 줄 수 (기본 8) · ADB 대신 MTP 로"),
                 ("devices", "USB · SD 카드와 휴대폰 · 기기(MTP) 목록 — 휴대폰은 mtp:기기\\저장소\\폴더 로 씀"),
                 (HaulCli.Help[0], HaulCli.Help[1]), (HaulCli.Help[2], HaulCli.Help[3]), (HaulCli.Help[4], HaulCli.Help[5]), (HaulCli.Help[6], HaulCli.Help[7]),
+                (RenCli.Help[0], RenCli.Help[1]), (RenCli.Help[2], RenCli.Help[3]), (RenCli.Help[4], RenCli.Help[5]), (RenCli.Help[6], RenCli.Help[7]), (RenCli.Help[8], RenCli.Help[9]), (RenCli.Help[10], RenCli.Help[11]), (RenCli.Help[12], RenCli.Help[13]),
                 ("disk <경로>...", "디스크 종류 · 물리 디스크 번호 · 자동으로 고를 설정 보기"),
                 (FindCli.Help[0], FindCli.Help[1]), (FindCli.Help[2], FindCli.Help[3]), (FindCli.Help[4], FindCli.Help[5]), (FindCli.Help[6], FindCli.Help[7]), (FindCli.Help[8], FindCli.Help[9]), (FindCli.Help[10], FindCli.Help[11]), (FindCli.Help[12], FindCli.Help[13]),
-                ("start search [찾기 말] | mv | command | bar", "그 모드로 열기 (bar = 찾기 막대)"),
+                ("start search [찾기 말] | mv | command | bar | rename [파일]...", "그 모드로 열기 (bar = 찾기 막대)"),
                 ("open <폴더> [반대쪽 폴더]", "파일 화면(두 창)을 그 폴더로 열기"),
                 (FolderCli.Help[0], FolderCli.Help[1]),
                 ("shell on|off|status", "탐색기 오른쪽 클릭 · 보내기 · 오른쪽 끌기 메뉴"),
@@ -213,7 +214,7 @@ namespace MapNow
         /// <summary>창을 그 모드로 (켜져 있으면 그 창을)</summary>
         static int StartCmd(List<string> a)
         {
-            string id = a.FirstOrDefault()?.ToLowerInvariant() ?? ""; var m = Modes.Of(id) ?? Modes.All.FirstOrDefault(x => string.Equals(x.Name, id, StringComparison.OrdinalIgnoreCase)); if (m == null && id != "bar") { Cli.Err(I18n.T("모드를 주세요: search · mv · command · explore · bar")); return 2; }
+            string id = a.FirstOrDefault()?.ToLowerInvariant() ?? ""; var m = Modes.Of(id) ?? Modes.All.FirstOrDefault(x => string.Equals(x.Name, id, StringComparison.OrdinalIgnoreCase)); if (id == "rename") { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Kit.ExePath, "--rename " + Kit.JoinArgs(a.Skip(1).Select(Path.GetFullPath))) { UseShellExecute = false })) { } return 0; } if (m == null && id != "bar") { Cli.Err(I18n.T("모드를 주세요: search · mv · command · explore · bar")); return 2; }
             using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Kit.ExePath, id == "bar" ? "--bar" : m.Arg + (a.Count > 1 ? " " + Kit.JoinArgs(a.Skip(1)) : "")) { UseShellExecute = false })) { } return 0;
         }
 

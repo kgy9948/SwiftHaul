@@ -269,13 +269,20 @@ namespace MapNow
             var l = items.ToList(); var d = new DataObject(); var loc = l.Where(i => Vfs.KindOf(i.Path) == Place.Local).Select(i => i.Path).ToArray(); if (loc.Length > 0) { var sc = new System.Collections.Specialized.StringCollection(); sc.AddRange(loc); d.SetFileDropList(sc); }
             if (loc.Length != l.Count) d.SetData("SwiftHaul.items", string.Join("\n", l.Select(i => i.Path))); d.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(cut ? 2 : 5))); return d;
         }
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber(); static HashSet<string> _cut = new HashSet<string>(StringComparer.OrdinalIgnoreCase); static uint _seq;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber(); static readonly bool Own = App.Test.Length > 0; static IDataObject _own; static uint _oseq; static uint Seq => Own ? _oseq : GetClipboardSequenceNumber();
+        // 시험 사본은 진짜 클립보드(사용자가 쓰는 것)를 건드리지 않고 제 안의 것만 씀
+        static void Set(IDataObject d) { if (Own) { _own = d; _oseq++; } else Clipboard.SetDataObject(d, true, 5, 60); } static IDataObject Now => Own ? _own : Clipboard.GetDataObject(); public static void Clear() { if (Own) { _own = null; _oseq++; } else try { Clipboard.Clear(); } catch (System.Runtime.InteropServices.ExternalException) { } }
+        public static void SetText(string s) { if (s.Length == 0) return; var d = new DataObject(); d.SetText(s, TextDataFormat.UnicodeText); Set(d); } public static string Text => Now?.GetData(DataFormats.UnicodeText) as string ?? "";
+        static HashSet<string> _cut = new HashSet<string>(StringComparer.OrdinalIgnoreCase); static uint _seq;
         /// <summary>잘라내기로 옮기기를 기다리는 것인지 (흐리게 보임). 클립보드가 바뀌면 저절로 풀림</summary>
-        public static bool IsCut(string p) => _cut.Count > 0 && _cut.Contains(p) && GetClipboardSequenceNumber() == _seq;
-        public static void Put(IEnumerable<VItem> i, bool cut) { var l = i.ToList(); Clipboard.SetDataObject(Data(l, cut), true, 5, 60); _seq = GetClipboardSequenceNumber(); _cut = new HashSet<string>(cut ? l.Select(v => v.Path) : new string[0], StringComparer.OrdinalIgnoreCase); }
+        public static bool IsCut(string p) => _cut.Count > 0 && _cut.Contains(p) && Seq == _seq;
+        static uint _pseq; static readonly HashSet<string> _pdone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>지금 클립보드에 든 것을 이 폴더에 벌써 붙여넣었는지 (묻고 나서 붙여넣은 것으로 적음)</summary>
+        public static bool Again(string to) { uint s = Seq; if (s != _pseq) { _pseq = s; _pdone.Clear(); } return !_pdone.Add(to.TrimEnd('\\')); }
+        public static void Put(IEnumerable<VItem> i, bool cut) { var l = i.ToList(); if (!cut) Ren.Shelf.Put(l.Select(v => v.Path)); Set(Data(l, cut)); _seq = Seq; _cut = new HashSet<string>(cut ? l.Select(v => v.Path) : new string[0], StringComparer.OrdinalIgnoreCase); }
         public static (List<string> paths, bool move) Get()
         {
-            var d = Clipboard.GetDataObject(); if (d == null) return (new List<string>(), false); var r = new List<string>();
+            var d = Now; if (d == null) return (new List<string>(), false); var r = new List<string>();
             if (d.GetDataPresent("SwiftHaul.items") && d.GetData("SwiftHaul.items") is string s) r = s.Split('\n').ToList(); else if (d.GetDataPresent(DataFormats.FileDrop)) r = ((string[])d.GetData(DataFormats.FileDrop)).ToList(); else if (d.GetData("Shell IDList Array") is MemoryStream ids) r = Device.FromIdList(ids.ToArray());
             bool mv = false; if (d.GetData("Preferred DropEffect") is MemoryStream m && m.Length >= 4) { var b = new byte[4]; m.Read(b, 0, 4); int v = BitConverter.ToInt32(b, 0); mv = (v & 2) != 0 && (v & 1) == 0; } return (r, mv);
         }

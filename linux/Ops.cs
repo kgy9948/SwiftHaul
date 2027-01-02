@@ -54,16 +54,6 @@ namespace MapNow
         }
         static bool Force(string a, string b) { Nix.Rename(a, b); return true; }
 
-        /// <summary>여러 이름의 새 이름 만들기. {n} 차례 · {name} 이름 · {ext} 확장자</summary>
-        public static List<string> NewNames(IList<string> names, string find, string with, bool regex, int cas, string pattern, int start, int digits)
-        {
-            Regex r = null; if (find.Length > 0) r = new Regex(regex ? find : Regex.Escape(find), regex ? 0 : RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)); var o = new List<string>(); int k = start; foreach (var n in names)
-            {
-                int dot = n.LastIndexOf('.'); if (dot <= 0) dot = n.Length; string a = n.Substring(0, dot), e = n.Substring(dot); if (r != null) a = regex ? r.Replace(a, with) : r.Replace(a, _ => with); if (cas == 1) a = a.ToLowerInvariant(); else if (cas == 2) a = a.ToUpperInvariant(); if (pattern.Length > 0) a = pattern.Replace("{name}", a).Replace("{n}", k.ToString("D" + Math.Max(1, digits))).Replace("{ext}", e.TrimStart('.')); k++; o.Add(a + e);
-            }
-            return o;
-        }
-
         public static string LinkTo(string target, string at, bool hard) { if (Nix.Stat(at) != null) at = Engine.Unique(at); if (hard) Sys.HardLink(target, at); else Sys.Symlink(at, target); UndoLog.Made(at); return at; }
         /// <summary>권한 바꾸기. set 의 비트를 켜고 clear 의 비트를 끔. 폴더 안까지면, 파일에는 '실행' 을 새로 켜지 않음 (이미 실행 파일인 것은 빼고)</summary>
         public static List<string> Chmod(IEnumerable<string> l, uint set, uint clear, bool deep)

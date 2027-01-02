@@ -139,6 +139,7 @@ public:
         Title = L"SwiftHaul";
         Subs.push_back(New(L2(L"복사할 곳 고르기…", L"Copy to…"), L"--copy-to"));
         Subs.push_back(New(L2(L"이동할 곳 고르기…", L"Move to…"), L"--move-to"));
+        Subs.push_back(New(L2(L"이름 여러 개 바꾸기…", L"Rename many…"), L"--rename"));
         auto p = New(L2(L"이 폴더에 붙여넣기", L"Paste into this folder"), L"--paste", true);
         p->NeedClip = true; p->OneFolder = true;
         Subs.push_back(p);

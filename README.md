@@ -51,7 +51,7 @@
 - 다른 프로그램이 여는 폴더 · Win+E 를 SwiftExplorer 나 SwiftCommand 로 ([탐색기 대신 쓰기](#탐색기-대신-쓰기))
 - 새로 만들기(설치된 프로그램의 서식) · 연결 프로그램 목록 · 보내기 · 오른쪽 단추로 끌기 · ISO / VHD 붙이기 · 꺼내기 · 포맷
 - **화면**: 왼쪽 '장소' · 두 창 · 그 사이 '다리' · 아래 '선반'. 메뉴 줄 대신 **명령 찾기(Ctrl+Shift+P)** 로 모든 기능을 이름으로 실행합니다
-- **자주 쓰는 키**: Tab 반대쪽 창 · Space 표시 · F2 이름 · F3 보기 · F4 고치기 · F5 복사 · F6 이동 · F7 새 폴더 · Del 휴지통 · Alt+F5 압축 · Alt+F7 찾기 · Ctrl+M 이름 여러 개 · Ctrl+T 새 탭 (모두 바꿀 수 있음)
+- **자주 쓰는 키**: Tab 반대쪽 창 · Space 표시 · F2 이름 · F3 보기 · F4 고치기 · F5 복사 · F6 이동 · F7 새 폴더 · Del 휴지통 · Alt+F5 압축 · Alt+F7 찾기 · Ctrl+M 이름 여러 개 · Ctrl+Shift+V 여러 개로 붙여넣기 · Ctrl+T 새 탭 (모두 바꿀 수 있음)
 - **폴더처럼 여는 것**: 압축 파일 · SFTP / FTP / FTPS / WebDAV · 휴대폰(MTP · ADB) · 레지스트리 · 모음
 - **도구**: 찾기 · 같은 파일 · 두 폴더 맞추기 · 두 파일 비교 · 체크섬 · 나누기 / 합치기 · 권한 · 링크 · 글 / 그림 / 소리 도구 · 내 명령(프로그램 · PowerShell)
 
@@ -61,6 +61,13 @@
 - 드라이브를 훑어 큰 폴더와 큰 파일부터 보여 주고, 그대로 둘 것 · 지워도 되는 것 · 옮길 수 있는 것을 알려 줍니다 (읽기만 함)
 - **자리 남기고 옮기기**: 폴더를 다른 드라이브로 옮기고 앞의 자리에 연결을 남깁니다. 프로그램은 그대로 쓰고, 언제든 도로 가져옵니다
 - 전원이 나가거나 드라이브가 빠져 멈춘 작업은 **이어서 하기**. 원본은 복사본이 디스크에 다 적힌 뒤에만 지웁니다
+
+## 이름 한꺼번에 바꾸기 · 여러 개로 붙여넣기
+![이름 여러 개 바꾸기](docs/img/rename-light.png)
+
+- **이름 여러 개 바꾸기** (여러 개를 고르고 F2, 또는 Ctrl+M): 단추를 누를 때마다 한 단계씩 쌓이고 결과가 바로 보입니다. 붙이기 · 바꾸기 · 지우기 · 번호 · 자릿수 · 대소문자 · 날짜 · 사진/영상/음악 정보 · 한글 자모 합치기 · 글로 고치기(엑셀 · CSV)
+- 하나라도 안 되면 모두 그대로 두고, 껐다 켠 뒤에도 되돌릴 수 있습니다. 자주 쓰는 단계는 이름 붙여 저장합니다
+- **여러 개로 붙여넣기** (Ctrl+Shift+V): 개수와 이름 모양을 정해 한 번에, 또는 폴더 하나씩에. **한 번 더 만들기** Shift+F5 · **앞에 복사한 것 붙여넣기** Ctrl+Alt+V
 
 ## 탐색기 대신 쓰기
 설정 › **Windows 탐색기 대신 쓰기**. 모두 꺼진 것이 기본이고, 내 계정(HKCU)에만, 관리자 권한 없이. 켜기 전에 바뀌는 값을 그대로 보여 줍니다.
@@ -147,6 +154,9 @@ swifthaul space C:\ -n 20
 swifthaul relocate "C:\게임\이름" D:\옮긴
 swifthaul relocate --list | --back "C:\게임\이름"
 swifthaul resume
+swifthaul rename D:\사진\*.jpg --replace IMG_ 여행_ --pad 3 --dry
+swifthaul rename --history | --undo
+swifthaul copies 표지.psd -n 5 --name "[N]_[C:3]"
 swifthaul devices
 swifthaul copy D:\게임 adb:/storage/6FA6-92B2/ROMs --streams 8
 swifthaul copy D:\음악 "mtp:Galaxy S24\내부 저장공간\Music" 
@@ -181,7 +191,9 @@ SwiftHaul has four modes in one window (buttons at the top, Alt+1 · 2 · 3 · 4
 
 **Space** shows what fills a drive and what can be moved or deleted. **Move and leave a link** moves a large folder to another drive while programs keep using the old path; bring it back any time. Jobs that stopped at a power cut or a removed drive can be continued, and originals are deleted only after the copy has reached the disk.
 
-SwiftHaul is also a two-pane file manager: Places on the left, two panes with a copy/move bridge between them, and a shelf with preview, log, jobs and a command line. Press Ctrl+Shift+P to find any command. Archives, SFTP/FTP/WebDAV servers, phones and the registry open like folders, with bulk rename, search, duplicates, folder sync, compare, checksums, a viewer and an editor built in.
+**Rename many** (choose several items and press F2, or Ctrl+M) stacks one step per button and shows every new name before anything changes: add, replace, remove, number, pad, case, dates, photo, video and music details, edit as text or CSV. It is all or nothing and can be undone even after a restart. **Paste several copies** (Ctrl+Shift+V) makes any number of copies with the names you choose; Shift+F5 duplicates, Ctrl+Alt+V pastes something copied earlier.
+
+SwiftHaul is also a two-pane file manager: Places on the left, two panes with a copy/move bridge between them, and a shelf with preview, log, jobs and a command line. Press Ctrl+Shift+P to find any command. Archives, SFTP/FTP/WebDAV servers, phones and the registry open like folders, with search, duplicates, folder sync, compare, checksums, a viewer and an editor built in.
 
 SwiftHaul replaces Explorer's slow copy and move. It starts copying while still scanning, detects SSDs, HDDs, network and removable drives (and the physical disk) to choose parallelism and buffers, copies many small files at once through Windows CopyFile, streams big files through an unbuffered reader/writer pipeline, alternates reads and writes in 64 MB blocks on the same HDD, and renames instead of copying for same-volume moves. It verifies with xxHash64 or CRC32 by reading the copy back from disk, retries locked files and lists failures, queues jobs per disk, keeps long paths, timestamps, attributes, alternate data streams and optionally ACLs, copies to and from USB drives, SD cards (with safe eject) and phones/cameras over MTP, and plugs into Explorer: right-click menus, Paste with SwiftHaul, Send to, the right-drag menu, the Windows 11 main menu and an optional drag-and-drop replacement. MIT License.
 

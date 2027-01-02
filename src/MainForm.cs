@@ -35,6 +35,7 @@ namespace MapNow
             AddFillPage("jobs", "작업", "\uE8AB", BuildJobs);
             AddPage("new", "새 작업", "\uE710", BuildNew);
             AddFillPage("space", "공간", "\uEDA2", () => new SpacePage(this));
+            AddFillPage("rename", "이름 바꾸기", "\uE8AC", () => new RenamePanel(RenamePanel.Page));
             ExtraSettings = BuildMore;
             AddSettingsPage(); _menu = Nav.Items.ToList(); Menu_();
             _modes = new ModeBar { Height = TitleH }; _modes.Pick += m => SetMode(m); Controls.Add(_modes); _modes.BringToFront(); Text = Title(Modes.Now); PlaceModes();
@@ -72,7 +73,7 @@ namespace MapNow
         static readonly Dictionary<string, string> _at = new Dictionary<string, string>();   // 모드마다 보던 화면
         static string Home(Mode m) => m == Modes.Search ? "search" : m == Modes.MV ? "jobs" : m == Modes.Explorer ? "explore" : "files";
         /// <summary>왼쪽 메뉴를 모드에 맞게</summary>
-        void Menu_() { var on = Modes.Now == Modes.Search ? new[] { "search", "settings" } : Modes.Now == Modes.MV ? new[] { "jobs", "new", "space", "settings" } : Modes.Now == Modes.Explorer ? new[] { "explore", "jobs", "new", "settings" } : new[] { "files", "jobs", "new", "settings" }; Nav.Items.Clear(); foreach (var i in _menu) if (i.Separator || on.Contains(i.Key)) Nav.Items.Add(i); Nav.Invalidate(); if (Page == null && Fresh) { StartPage = Home(Modes.Now); Fresh = false; } }
+        void Menu_() { var on = Modes.Now == Modes.Search ? new[] { "search", "settings" } : Modes.Now == Modes.MV ? new[] { "jobs", "new", "space", "rename", "settings" } : Modes.Now == Modes.Explorer ? new[] { "explore", "jobs", "new", "settings" } : new[] { "files", "jobs", "new", "settings" }; Nav.Items.Clear(); foreach (var i in _menu) if (i.Separator || on.Contains(i.Key)) Nav.Items.Add(i); Nav.Invalidate(); if (Page == null && Fresh) { StartPage = Home(Modes.Now); Fresh = false; } }
         /// <summary>새로 여는 창 (테마를 바꿔 다시 만든 창이면 보던 화면 그대로)</summary>
         public static bool Fresh = true; static string Title(Mode m) => m.Name + " — " + Kit.Meta.Name;
         public void SetMode(Mode m, string page = null)

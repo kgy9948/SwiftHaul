@@ -425,7 +425,7 @@ namespace MapNow
         {
             base.OnDragOver(e); e.Effect = DragDropEffects.None; if (!e.Data.GetDataPresent(DataFormats.FileDrop) && !e.Data.GetDataPresent("SwiftHaul.items")) return;
             int i = HitItem(PointToClient(new Point(e.X, e.Y))); int at = i >= 0 && _v[i].Dir ? i : -2; if (at != _dropAt) { _dropAt = at; Invalidate(); }
-            if (DragFrom == this && at == -2) return;
+            if (DragFrom == this && at == -2 && (e.KeyState & 8) == 0) return;   // Ctrl 을 누르고 제자리에 놓으면 복사본
             _rover = (e.KeyState & 2) != 0; bool shift = (e.KeyState & 4) != 0, ctrl = (e.KeyState & 8) != 0;
             var auto = DropEffect?.Invoke(PathsOf(e.Data), at >= 0 ? _v[at].Path : null) ?? DragDropEffects.Copy;
             e.Effect = shift && ctrl ? DragDropEffects.Link : shift ? DragDropEffects.Move : ctrl ? DragDropEffects.Copy : auto; if ((e.AllowedEffect & e.Effect) == 0) e.Effect = DragDropEffects.Copy;

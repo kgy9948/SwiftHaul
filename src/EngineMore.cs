@@ -45,7 +45,7 @@ namespace MapNow
         }
 
         // ═══════════ 남은 공간 ═══════════
-        sealed class Room { public long Free = -1, Out, Reserve; public readonly Stopwatch Age = new Stopwatch(); public volatile bool Ok; public string Dest; public List<(string src, bool rename)> Walk; }
+        sealed class Room { public long Free = -1, Out, Reserve; public readonly Stopwatch Age = new Stopwatch(); public volatile bool Ok; public string Dest; public List<(string src, string[] to, bool rename)> Walk; }
         /// <summary>시스템 드라이브에 늘 남겨 둘 공간 (GB, 0 = 안 봄)</summary>
         public static int KeepGB { get => Math.Max(0, (int)Kit.GetNum("keepfree", 2)); set => Kit.Set("keepfree", value == 2 ? null : (object)value); }
         static long ReserveOf(JobSpec s, string dest)
@@ -55,7 +55,7 @@ namespace MapNow
         /// <summary>파일 하나를 쓰기 전에: 다 쓰면 남겨 둘 공간보다 적어질 것이면, 얼마나 필요한지 다 안 뒤에 한 번 묻고 나서 씀 (묻기 전에 디스크를 채우지 않음)</summary>
         static void Gate(Ctx c, FileItem it)
         {
-            var r = c.Room; if (r == null || r.Ok) return; while (true)
+            var r = c.Room; if (r == null || r.Ok || c.Clone) return; while (true)
             {
                 c.Job.Wait(); lock (r)
                 {
@@ -86,8 +86,60 @@ namespace MapNow
                 n += mode == Conflict.Ask || mode == Conflict.Rename ? size : Math.Max(0, size - ds);
             }
             void Dir(string a, string b) { c.Job.Wait(); List<Native.WIN32_FIND_DATA> l; try { l = Native.List(a).ToList(); } catch (IOException) { return; } foreach (var d in l) { if (c.Excluded(d.Name)) continue; string x = a.TrimEnd('\\') + "\\" + d.Name, y = b.TrimEnd('\\') + "\\" + d.Name; if ((d.Attr & Native.A_DIR) != 0) { if (!Native.IsLink(d)) Dir(x, y); } else One(x, y, ((long)d.SizeHigh << 32) | d.SizeLow, d.Written); } }
-            foreach (var (p, rn) in c.Room.Walk) { if (rn) continue; string t = Path.Combine(c.Room.Dest, Path.GetFileName(p)); if (Native.IsDir(p)) Dir(p, t); else if (Native.Stat(p, out var a)) One(p, t, ((long)a.SizeHigh << 32) | a.SizeLow, a.Written); }
+            foreach (var (p, to, rn) in c.Room.Walk) foreach (var t in to) { if (rn || c.Clone) continue; if (Native.IsDir(p)) Dir(p, t); else if (Native.Stat(p, out var a)) One(p, t, ((long)a.SizeHigh << 32) | a.SizeLow, a.Written); }
             return n;
+        }
+
+        // ═══════════ 자리를 정한 복사 · 한 번 읽어 여러 개로 ═══════════
+        internal static bool? CloneHook; static readonly bool System24 = Environment.OSVersion.Version.Build >= 26100;   // 이때부터 CopyFile 이 스스로 복제함
+        /// <summary>같은 ReFS(개발자 드라이브) 안이고 Windows 가 복제로 복사해 주는지</summary>
+        static bool Clones(List<(string src, string[] to, bool rename)> walk, string dest) { if (CloneHook != null) return CloneHook.Value; if (!System24 || (Native.Volume(dest)?.FS ?? "") != "ReFS") return false; return walk.All(w => Native.SameVolume(w.src, dest)); }
+
+        /// <summary>원본마다 정해 준 자리에. 자리에 무엇이 있으면 그 이름 뒤에 번호를 붙임 (덮어쓰지 않음)</summary>
+        static void ExecutePairs(Job job, string dest)
+        {
+            var s = job.Spec; var ctx = new Ctx { Job = job, S = s, Taken = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase) }; var walk = new List<(string src, string[] to, bool rename)>(); var srcs = new List<string>(); var made = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var l = s.Pairs.Select(p => { var a = Path.GetFullPath(p.src); return (src: a.Length > 3 ? a.TrimEnd('\\') : a, dst: Path.GetFullPath(p.dst).TrimEnd('\\')); }).ToList();
+            foreach (var g in l.GroupBy(p => p.src, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!Native.Exists(g.Key)) { job.Failed.Add(new FileItem { Src = g.Key, Error = I18n.T("찾을 수 없음") }); continue; } srcs.Add(g.Key); if (Native.IsDir(g.Key)) { string rs = Native.Real(g.Key).TrimEnd('\\') + "\\"; foreach (var p in g) { var up = Path.GetDirectoryName(p.dst); while (up != null && !Native.Exists(up)) up = Path.GetDirectoryName(up); if (((up == null ? p.dst : Native.Real(up)).TrimEnd('\\') + "\\").StartsWith(rs, StringComparison.OrdinalIgnoreCase)) throw new IOException(I18n.F("폴더를 그 안으로 복사 · 이동할 수 없습니다: {0}", g.Key)); } }
+                foreach (var d in g.Select(p => Path.GetDirectoryName(p.dst)).Where(made.Add)) Parents(job, d); var to = g.Select(p => p.dst).ToArray();
+                if (s.Op == OpKind.Move) { string t = to[0]; if (Native.SameVolume(g.Key, t) && !(Native.Exists(t) && !string.Equals(g.Key, t, StringComparison.OrdinalIgnoreCase) && (t = ctx.Free(t)) == null)) { job.TotalFiles++; if (Native.MoveFileExW(Native.L(g.Key), Native.L(t), 0)) { job.DoneFiles++; job.Renamed++; job.Trace.Move(g.Key, t); ctx.Taken.TryAdd(t, 0); } else { var ex = Native.Err(null, g.Key); job.Failed.Add(new FileItem { Src = g.Key, Dst = t, Error = ex.Message }); } continue; } to = new[] { t }; }
+                walk.Add((g.Key, to, false));
+            }
+            Work(ctx, walk, srcs, dest);
+        }
+        /// <summary>없는 위 폴더들을 만들고, 맨 위의 새 폴더를 되돌릴 것으로 적음</summary>
+        static void Parents(Job job, string d) { if (d == null || Native.IsDir(d)) return; Parents(job, Path.GetDirectoryName(d)); if (Native.CreateDirectoryW(Native.L(d), IntPtr.Zero)) job.Trace.Dir("", d); else if (!Native.IsDir(d)) throw Native.Err(I18n.T("폴더를 만들 수 없음"), d); }
+
+        /// <summary>큰 파일 하나를 한 번만 읽어 모든 복사본에 씀. 조건이 안 맞거나 도중에 문제가 생기면 모두 치우고 false (하나씩 복사하는 길이 까닭을 알리고 다시 함)</summary>
+        static bool Fan(Ctx c, FileItem it, List<FileItem> more)
+        {
+            var job = c.Job; if (c.Clone || UseCopyFile || c.S.Again != null || (it.Attr & (Native.A_ENCRYPTED | Native.A_REPARSE | Native.A_SPARSE)) != 0 || c.Fat32 && it.Size > 0xFFFFFFFFL || more.Count > 63) return false; var all = new List<FileItem> { it }; all.AddRange(more); if (all.Any(x => Native.Exists(x.Dst))) return false;
+            c.Big.Wait(job.Cts.Token); int n = all.Count, chunk = Math.Min(c.T.Chunk, 16 << 20), nb = 3; var tmp = all.Select(x => Temp(c, x.Dst)).ToArray(); var hd = new SafeFileHandle[n]; var buf = new IntPtr[nb]; long cnt = 0, total = 0; bool ok = false; bool raw = c.T.NoBuf; IHasher hash = c.S.Verify ? Hashes.New(c.S.HashKind) : null; int placed = 0;
+            try
+            {
+                foreach (var x in all) Gate(c, x); if (FaultHook != null) foreach (var x in all) if (FaultHook(x.Dst) is int fk && fk != 0) throw Native.Err(I18n.T("쓰기 실패"), x.Dst, fk); for (int i = 0; i < nb; i++) buf[i] = Native.Alloc(chunk);
+                using (var hs = OpenRead(it.Src, (raw ? Native.FLAG_NO_BUFFERING : 0) | Native.FLAG_SEQUENTIAL))
+                {
+                    for (int i = 0; i < n; i++) { hd[i] = OpenWrite(tmp[i], raw ? Native.FLAG_NO_BUFFERING : 0); Native.SetAlloc(hd[i], it.Size); }
+                    var free = new System.Collections.Concurrent.BlockingCollection<int>(nb); for (int i = 0; i < nb; i++) free.Add(i); var full = new System.Collections.Concurrent.BlockingCollection<(int b, int len)>(nb); Exception er = null; using (var stop = CancellationTokenSource.CreateLinkedTokenSource(job.Cts.Token))
+                    {
+                        var w = new Thread(() => { try { foreach (var (b, len) in full.GetConsumingEnumerable(stop.Token)) { int wl = raw ? (len + 4095) & ~4095 : len; foreach (var h in hd) { job.Wait(); if (!Native.WriteFile(h, (byte*)buf[b], wl, out int got, IntPtr.Zero) || got != wl) throw Native.Err(I18n.T("쓰기 실패"), it.Dst); Interlocked.Add(ref cnt, len); Interlocked.Add(ref job.DoneBytes, len); Interlocked.Add(ref job.CopiedBytes, len); Interlocked.Add(ref job.Work, len); Throttle(job, len); } free.Add(b); } } catch (OperationCanceledException) { } catch (Exception ex) { er = ex; try { stop.Cancel(); } catch (ObjectDisposedException) { } } }, 256 * 1024) { IsBackground = true, Name = "fan" }; w.Start();
+                        try { while (true) { job.Wait(); int b = free.Take(stop.Token); if (!Native.ReadFile(hs, (byte*)buf[b], chunk, out int r, IntPtr.Zero)) throw Native.Err(I18n.T("읽기 실패"), it.Src); if (r == 0) break; total += r; hash?.Update((byte*)buf[b], r); full.Add((b, r), stop.Token); if (r < chunk) break; } full.CompleteAdding(); w.Join(); }
+                        catch (OperationCanceledException) when (er != null) { } finally { full.CompleteAdding(); if (w.IsAlive) { stop.Cancel(); w.Join(); } } if (er != null) throw er; job.Wait();
+                    }
+                    if (total != it.Size) return false;   // 복사하는 동안 크기가 바뀜: 하나씩 다시
+                    for (int i = 0; i < n; i++) { if (!Native.SetEof(hd[i], total)) throw Native.Err(I18n.T("파일 크기 맞추기 실패"), all[i].Dst); Finish(c, it, hs, hd[i], tmp[i]); hd[i].Dispose(); hd[i] = null; }
+                }
+                if (hash != null) { ulong want = hash.Final(); for (int i = 0; i < n; i++) VerifyFile(c, it, tmp[i], want, buf[0], chunk, true); }
+                for (; placed < n; placed++) { string d = all[placed].Dst; try { try { Place(tmp[placed], d, false); } catch (ExistsException) { d = c.Free(d); Place(tmp[placed], d, false); } } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { all[placed].Error = ex.Message; lock (job.Failed) job.Failed.Add(all[placed]); continue; } tmp[placed] = null; CopyAcl(c, it.Src, d); Interlocked.Increment(ref job.DoneFiles); job.Trace.File(it.Src, d, false); } ok = true; return true;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is OutOfMemoryException) { Kit.Log("한 번에 여러 개로 쓰지 못해 하나씩 복사: " + ex.Message); return false; }
+            finally
+            {
+                foreach (var h in hd) h?.Dispose(); foreach (var b in buf) Native.Free(b); for (int i = 0; i < n; i++) if (tmp[i] != null) Native.DeleteFileW(Native.L(tmp[i])); if (!ok) { Interlocked.Add(ref job.DoneBytes, -cnt); Interlocked.Add(ref job.CopiedBytes, -cnt); long done = Interlocked.Read(ref cnt); Interlocked.Add(ref job.Work, -done); } c.Big.Release();
+            }
         }
 
         // ═══════════ 가득 참 · 드라이브가 빠짐 ═══════════

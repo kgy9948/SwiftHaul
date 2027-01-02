@@ -68,7 +68,7 @@ namespace MapNow
             public readonly ConcurrentQueue<FileItem> Gone = new();
             /// <summary>하드 링크로 이어진 파일들: 처음 것의 복사본 자리</summary>
             public readonly Dictionary<(long, ulong), string> Links = new(); public readonly List<(FileItem it, (long, ulong) id)> Twins = new(); public int NoAttr; /// <summary>목록을 읽지 못한 폴더 (대상 쪽 자리): 권한까지 옮기면 대상도 못 열게 됨</summary>
-            public readonly HashSet<string> Unread = new();
+            public readonly HashSet<string> Unread = new(), Fanned = new();
             public Mount[] Roots; public long Reserve; public volatile bool RoomOk; public readonly object RoomLock = new(); public long RoomFree, RoomOut; public readonly Stopwatch RoomAge = new();
             public string Free(string p) { while (true) { var q = Unique(p, Taken); if (Taken == null || Taken.TryAdd(q, 0)) return q; } }
             public void Fail(string src, string dst, string why) { lock (Job.Failed) Job.Failed.Add(new FileItem { Src = src, Dst = dst, Error = why }); } public void Note(string s) { lock (Job.Notes) if (Job.Notes.Count < 2000) Job.Notes.Add(s); }
@@ -85,7 +85,7 @@ namespace MapNow
         {
             var s = job.Spec; if (s.Runner != null) { s.Runner(job); job.ScanDone = true; return; } if (s.Sources.Count == 0) throw new InvalidOperationException(I18n.T("옮길 항목이 없습니다."));
             string dest = s.Dest = Nix.NoSlash(Path.GetFullPath(s.Dest)); if (Nix.Stat(dest, true) is { } ds) { if (!ds.IsDir) throw new IOException(I18n.F("대상이 폴더가 아닙니다: {0}", dest)); } else Directory.CreateDirectory(dest);
-            var srcs = new List<string>(); foreach (var raw in s.Sources)
+            var srcs = new List<string>(); if (s.Pairs != null) { ExecutePairs(job, dest); return; } foreach (var raw in s.Sources)
             {
                 string p = Nix.NoSlash(Path.GetFullPath(raw)); if (Nix.Stat(p) is not { } st) { job.Failed.Add(new FileItem { Src = p, Error = I18n.T("찾을 수 없음") }); continue; }
                 if (p == "/" || st.IsDir && Inside(dest, p)) throw new IOException(I18n.F("폴더를 그 안으로 복사 · 이동할 수 없습니다: {0}", p));
@@ -97,21 +97,26 @@ namespace MapNow
             if (s.Exclude.Count > 0) c.Out = Not(s.Exclude);
 
             // ── 같은 디스크 이동: 이름만 바꾸기 ──
-            var walk = new List<(string src, bool rename)>(); foreach (var p in srcs)
+            var walk = new List<(string src, string[] to, bool rename)>(); foreach (var p in srcs)
             {
-                if (s.Op != OpKind.Move || Nix.Stat(p) is not { } st || Nix.Stat(dest, true)?.Dev != st.Dev) { walk.Add((p, false)); continue; }
+                if (s.Op != OpKind.Move || Nix.Stat(p) is not { } st || Nix.Stat(dest, true)?.Dev != st.Dev) { walk.Add((p, new[] { Path.Combine(dest, Path.GetFileName(p)) }, false)); continue; }
                 string to = Path.Combine(dest, Path.GetFileName(p)); if (to == p) { c.Note(I18n.F("이미 그 폴더에 있음: {0}", p)); continue; }
                 if (Nix.Stat(to) == null && (s.Exclude.Count == 0 && c.Taken == null || !st.IsDir))
-                    try { if (Nix.RenameNew(p, to)) { job.TotalFiles++; job.DoneFiles++; job.Renamed++; job.Trace.Move(p, to); c.Taken?.TryAdd(to, 0); continue; } } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (Sys.Code(ex) != 18) { c.Fail(p, to, I18n.T(Nix.Say(ex))); continue; } walk.Add((p, false)); continue; }
-                walk.Add((p, true));
+                    try { if (Nix.RenameNew(p, to)) { job.TotalFiles++; job.DoneFiles++; job.Renamed++; job.Trace.Move(p, to); c.Taken?.TryAdd(to, 0); continue; } } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (Sys.Code(ex) != 18) { c.Fail(p, to, I18n.T(Nix.Say(ex))); continue; } walk.Add((p, new[] { to }, false)); continue; }
+                walk.Add((p, new[] { to }, true));
             }
-            if (walk.Count == 0) { job.ScanDone = true; job.Plan = I18n.T("같은 디스크 — 이름만 바꿈"); return; }
+            Work(c, walk, srcs, dest, dm);
+        }
+        /// <summary>훑으면서 복사 · 옮기기</summary>
+        static void Work(Ctx c, List<(string src, string[] to, bool rename)> walk, List<string> srcs, string dest, Mount dm)
+        {
+            var job = c.Job; var s = c.S; if (walk.Count == 0) { job.ScanDone = true; job.Plan = I18n.T("같은 디스크 — 이름만 바꿈"); return; }
 
             var t = c.T = Tune(s); t.Dst = dm; bool plain = walk.All(w => w.rename); job.Plan = plain ? I18n.T("같은 디스크 — 이름만 바꿈") : t.ToString(); c.Q = new BlockingCollection<List<FileItem>>(20_000); c.Big = new SemaphoreSlim(t.BigSlots); Exception scanErr = null, fatal = null;
             if (!plain) { c.Roots = walk.Where(w => !w.rename).Select(w => Disks.Of(w.src)).Append(dm).ToArray(); c.Reserve = s.KeepFree >= 0 ? s.KeepFree : dm.At == "/" ? (long)KeepGB << 30 : 0; if (job.Logged) Unfinished.Begin(job, srcs, dest); } else c.RoomOk = true;
             var scan = new Thread(() =>
             {
-                try { foreach (var (p, rn) in walk) Scan(c, p, dest, rn); } catch (OperationCanceledException) { } catch (Exception ex) { scanErr = ex; c.Torn = true; } finally { job.ScanDone = true; c.Q.CompleteAdding(); }
+                try { foreach (var (p, to, rn) in walk) for (int i = 0; i < to.Length; i++) Scan(c, p, to[i], rn, i, i == 0 && to.Length > 1 ? to : null); } catch (OperationCanceledException) { } catch (Exception ex) { scanErr = ex; c.Torn = true; } finally { job.ScanDone = true; c.Q.CompleteAdding(); }
                 if (scanErr != null || job.Canceled || plain) return; Decide(c); return;
             }) { IsBackground = true, Name = "scan" }; scan.Start();
             var ws = new List<Thread>(); for (int i = 0; i < t.Workers; i++)
@@ -147,15 +152,21 @@ namespace MapNow
         {
             var job = c.Job; lock (c.RoomLock)
             {
-                if (c.RoomOk || job.Canceled) return; long free = FreeOf(c.S.Dest), need = Math.Max(0, job.TotalBytes - Interlocked.Read(ref job.DoneBytes)); if (free < 0 || need <= free - c.Reserve) { c.RoomOk = true; return; } need = Math.Min(need, Needed(c)); if (need <= free - c.Reserve) { c.RoomOk = true; return; }
+                if (c.RoomOk || job.Canceled) return; long free = FreeOf(c.S.Dest), need = Math.Max(0, job.TotalBytes - Interlocked.Read(ref job.DoneBytes)); if (free < 0 || need <= free - c.Reserve) { c.RoomOk = true; return; } need = Math.Min(need, Needed(c)); if (need <= free - c.Reserve || Clones(c)) { c.RoomOk = true; return; }
                 string m = need > free ? I18n.F("대상 디스크 공간이 모자랄 수 있습니다. 남은 복사 {0}, 남은 공간 {1}. 계속할까요?", Kit.Size(need), Kit.Size(free)) : I18n.F("이 작업이 끝나면 {0} 드라이브에 {1} 만 남습니다 (남겨 두기로 한 공간 {2}). 계속할까요?", Disks.Of(c.S.Dest).At, Kit.Size(free - need), Kit.Size(c.Reserve)); if (job.Confirm != null && job.Confirm(job, m)) { c.RoomOk = true; return; } job.Message = I18n.T("공간이 부족해 멈췄습니다."); job.Cancel();
             }
+        }
+        /// <summary>복제(reflink)로 복사되어 자리를 거의 쓰지 않는지: 같은 디스크면 원본 하나를 대상 폴더에 잠깐 복제해 봄</summary>
+        static bool Clones(Ctx c)
+        {
+            if (c.S.Op != OpKind.Copy || Nix.Stat(c.S.Dest, true) is not { } d || c.S.Sources.Any(p => Nix.Stat(p)?.Dev != d.Dev)) return false; string One(string p) { if (Nix.Stat(p) is not { } s) return null; if (s.IsReg) return s.Size > 4096 ? p : null; if (!s.IsDir || s.Dev != d.Dev) return null; try { foreach (var n in Sys.Names(p)) if (One(p + "/" + n) is { } f) return f; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } return null; }
+            string src = c.S.Sources.Select(One).FirstOrDefault(x => x != null); if (src == null) return false; int a = -1, b = -1; string t = Path.Combine(c.S.Dest, "." + c.Job.Tag + Tail); try { a = Sys.OpenRead(src); b = Sys.Create(t); return Sys.Clone(b, a); } catch (IOException) { return false; } finally { if (a >= 0) Sys.close(a); if (b >= 0) { Sys.close(b); Sys.TryUnlink(t); } }
         }
         /// <summary>정말 더 필요한 공간: 이미 있어 건너뛸 것 · 덮어써서 돌려받을 것은 뺌</summary>
         static long Needed(Ctx c)
         {
             long n = 0; var mode = c.AllChoice ?? c.S.Conflict; void Go(string a, string b) { c.Job.Wait(); if (Nix.Stat(a) is not { } s) return; if (s.IsDir) { List<string> l; try { l = Sys.Names(a); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; } foreach (var x in l) if (!c.Out(x)) Go(a + "/" + x, b + "/" + x); return; } if (!s.IsReg) return; if (Nix.Stat(b) is not { } d) { n += s.Size; return; } if (mode == Conflict.Skip || mode == Conflict.Changed && d.Size == s.Size && Math.Abs(d.Mns - s.Mns) <= Sec2 || mode == Conflict.Newer && s.Mns <= d.Mns + Sec2) return; n += mode is Conflict.Ask or Conflict.Rename ? s.Size : Math.Max(0, s.Size - d.Size); }
-            foreach (var p in c.S.Sources) Go(Nix.NoSlash(Path.GetFullPath(p)), Path.Combine(c.S.Dest, Path.GetFileName(Nix.NoSlash(p)))); return n;
+            if (c.S.Pairs != null) { foreach (var (x, y) in c.S.Pairs) Go(x, y); return n; } foreach (var p in c.S.Sources) Go(Nix.NoSlash(Path.GetFullPath(p)), Path.Combine(c.S.Dest, Path.GetFileName(Nix.NoSlash(p)))); return n;
         }
         /// <summary>실패한 뒤: 디스크가 빠졌으면 나머지를 하나씩 실패시키지 않고 멈춤. 기록은 남겨 다시 연결하면 이어서 함</summary>
         static void Alive(Ctx c, int code)
@@ -164,10 +175,10 @@ namespace MapNow
         }
 
         // ═══════════ 훑기 ═══════════
-        static void Scan(Ctx c, string src, string destDir, bool rename)
+        static void Scan(Ctx c, string src, string top, bool rename, int nth = 0, string[] all = null)
         {
-            var job = c.Job; string dst = Path.Combine(destDir, Path.GetFileName(src)); if (Nix.Stat(src) is not { } st) { c.Fail(src, dst, I18n.T("찾을 수 없음")); return; } if (!st.IsDir) { Add(c, st, src, dst, rename, null); return; }
-            if (src == dst) { dst = c.Free(dst); } else if (c.S.Conflict == Conflict.Rename && c.S.Plan == null && !c.S.Mirror && Nix.Stat(dst) is { IsDir: false }) dst = c.Free(dst);
+            var job = c.Job; string dst = top; if (Nix.Stat(src) is not { } st) { c.Fail(src, dst, I18n.T("찾을 수 없음")); return; } if (!st.IsDir) { if (all != null && st.IsReg && st.Size >= BigFile) { Together(c, st, src, all); return; } if (nth > 0 && c.Fanned.Contains(src)) return; Add(c, st, src, dst, rename, null, nth); return; }
+            if (src == dst || c.S.Pairs != null && c.S.Again == null && Nix.Stat(dst) != null) { dst = c.Free(dst); } else if (c.S.Conflict == Conflict.Rename && c.S.Plan == null && !c.S.Mirror && Nix.Stat(dst) is { IsDir: false }) dst = c.Free(dst);
             if (!EnsureDir(c, src, dst, st)) return; var stack = new Stack<(string s, string d)>(); stack.Push((src, dst));
             while (stack.Count > 0)
             {
@@ -176,7 +187,7 @@ namespace MapNow
                 var subs = new List<(string, string)>(); var pend = new List<FileItem>(); foreach (var n in names)
                 {
                     keep?.Add(n); if (c.Out(n)) continue; string a = sd + "/" + n, b = dd + "/" + n; if (Nix.Stat(a) is not { } x) { if (n.Contains('\uFFFD')) { c.Torn = true; c.Fail(a, b, I18n.T("이름이 UTF-8 이 아니라서 다룰 수 없습니다. 파일 관리자에서 이름을 바꾼 뒤 다시 해 주세요.")); } else c.Note(I18n.F("그 사이 없어짐: {0}", a)); continue; }
-                    if (x.IsDir) { if (Inside1(c, x)) { c.Note(I18n.F("대상 폴더 자신이라 건너뜀: {0}", a)); continue; } if (EnsureDir(c, a, b, x)) subs.Add((a, b)); } else Add(c, x, a, b, rename, pend);
+                    if (x.IsDir) { if (Inside1(c, x)) { c.Note(I18n.F("대상 폴더 자신이라 건너뜀: {0}", a)); continue; } if (EnsureDir(c, a, b, x)) subs.Add((a, b)); } else Add(c, x, a, b, rename, pend, nth);
                 }
                 Flush(c, pend); for (int i = subs.Count - 1; i >= 0; i--) stack.Push(subs[i]);
             }
@@ -194,9 +205,11 @@ namespace MapNow
             }
             catch (IOException ex) { c.Torn = true; c.Fail(src, dst, ex.Message); return false; }
         }
-        static void Add(Ctx c, St st, string src, string dst, bool rename, List<FileItem> pend)
+        /// <summary>큰 파일 하나의 복사본들을 한 묶음으로: 한 번 읽어 모두에 씀</summary>
+        static void Together(Ctx c, St st, string src, string[] to) { c.Fanned.Add(src); var l = to.Select((x, i) => new FileItem { Src = src, Dst = x, Size = st.Size, Attr = st.Mode, Accessed = st.Ans, Written = st.Mns, St = st, Nth = i }).ToList(); Interlocked.Add(ref c.Job.TotalFiles, l.Count); Interlocked.Add(ref c.Job.TotalBytes, st.Size * l.Count); l[0].Also = l.GetRange(1, l.Count - 1); c.Q.Add(new List<FileItem> { l[0] }, c.Job.Cts.Token); }
+        static void Add(Ctx c, St st, string src, string dst, bool rename, List<FileItem> pend, int nth = 0)
         {
-            var it = new FileItem { Src = src, Dst = dst, Size = st.IsReg ? st.Size : 0, Attr = st.Mode, Accessed = st.Ans, Written = st.Mns, Rename = rename, St = st }; Interlocked.Increment(ref c.Job.TotalFiles); Interlocked.Add(ref c.Job.TotalBytes, it.Size); if (pend == null || it.Size >= BigFile) { c.Q.Add(new List<FileItem> { it }, c.Job.Cts.Token); return; } pend.Add(it); if (pend.Count >= 32) Flush(c, pend);
+            var it = new FileItem { Src = src, Dst = dst, Size = st.IsReg ? st.Size : 0, Attr = st.Mode, Accessed = st.Ans, Written = st.Mns, Rename = rename, St = st, Nth = nth }; Interlocked.Increment(ref c.Job.TotalFiles); Interlocked.Add(ref c.Job.TotalBytes, it.Size); if (pend == null || it.Size >= BigFile) { c.Q.Add(new List<FileItem> { it }, c.Job.Cts.Token); return; } pend.Add(it); if (pend.Count >= 32) Flush(c, pend);
         }
         static void Flush(Ctx c, List<FileItem> pend) { if (pend.Count == 0) return; c.Q.Add(new List<FileItem>(pend), c.Job.Cts.Token); pend.Clear(); }
 
@@ -204,7 +217,7 @@ namespace MapNow
         static readonly HashSet<int> Transient = new() { 11, 100, 101, 102, 103, 104, 110, 112, 113, 116 };
         static void Process(Ctx c, FileItem it, byte* buf, bool twin = false)
         {
-            var job = c.Job; job.Wait(); job.Current = it.Src; string dst = it.Dst; bool over = false; if (it.St.Mode is var md && (md & St.Fmt) is not (St.Reg or St.Lnk or 0x1000) && !it.Rename) { Skip(job, it); c.Note(I18n.F("장치 · 소켓은 복사하지 않고 그대로 둠: {0}", it.Src)); return; }
+            var job = c.Job; job.Wait(); job.Current = it.Src; if (it.Also != null) { var all = it.Also; it.Also = null; if (!Fan(c, it, all, buf)) { Process(c, it, buf); foreach (var x in all) Process(c, x, buf); } return; } string dst = it.Dst; bool over = false; if (it.St.Mode is var md && (md & St.Fmt) is not (St.Reg or St.Lnk or 0x1000) && !it.Rename) { Skip(job, it); c.Note(I18n.F("장치 · 소켓은 복사하지 않고 그대로 둠: {0}", it.Src)); return; }
             if (it.Src == dst) { if (c.S.Op == OpKind.Move) { Skip(job, it); return; } dst = c.Free(dst); }
             else if (c.Taken != null && !c.Taken.TryAdd(dst, 0)) dst = c.Free(dst);   // 이 작업이 방금 쓴 자리: 어떤 규칙이든 둘 다 남김
             else if (Nix.Stat(dst) is { } d)
@@ -215,7 +228,7 @@ namespace MapNow
                 if (ch == ConflictChoice.Rename) dst = c.Free(dst); else if (Same(it.St, d)) { Skip(job, it); c.Note(I18n.F("원본과 대상이 디스크의 같은 파일이라 그대로 둠: {0}", dst)); return; } else if (d.IsDir) { Bad(c, it, dst, I18n.T("같은 이름의 폴더가 있어 파일을 놓을 수 없음")); return; } else over = true;
             }
             if (c.T.Dst.Fat && it.Size > 0xFFFFFFFFL) { Bad(c, it, dst, I18n.T("FAT32 는 4 GB 넘는 파일을 담을 수 없습니다 — USB · SD 카드를 exFAT 로 포맷하세요.")); return; }
-            var id = (it.St.Dev, it.St.Ino); if (!twin && !over && !it.Rename && it.St.IsReg && it.St.Links > 1) lock (c.Links) { if (c.Links.ContainsKey(id)) { c.Twins.Add((it, id)); c.Taken?.TryRemove(dst, out _); return; } c.Links[id] = null; }
+            var id = (it.St.Dev ^ (long)it.Nth << 44, it.St.Ino); if (!twin && !over && !it.Rename && it.St.IsReg && it.St.Links > 1) lock (c.Links) { if (c.Links.ContainsKey(id)) { c.Twins.Add((it, id)); c.Taken?.TryRemove(dst, out _); return; } c.Links[id] = null; }
             if (!it.Rename && it.St.IsReg) Gate(c, it.Size);
             long counted = 0; for (int attempt = 0; ; attempt++)
             {
@@ -322,12 +335,43 @@ namespace MapNow
                 }
                 if (total < it.Size && Nix.Stat(it.Src) is { } now && now.Size > total) throw new IOException(I18n.T("원본을 끝까지 읽지 못함")); if (counted != it.Size) { long df = it.Size - counted; Interlocked.Add(ref job.DoneBytes, df); Interlocked.Add(ref job.CopiedBytes, df); Interlocked.Add(ref job.Work, df); counted = it.Size; }
                 if (h != null) { ulong want = after ? Hash(c, a, buf, N) : h.Final(); Sys.Settle(b); job.Current = I18n.T("검증") + ": " + it.Src; if (Hash(c, b, buf, N) != want) throw new IOException(I18n.F("검증 실패 — 복사본 내용이 원본과 다릅니다 ({0})", Hashes.Name(c.S.HashKind))); Interlocked.Add(ref job.Work, it.Size); }
-                bool mine = it.St.Uid == Sys.Uid; if (Sys.Root || c.S.Acl) { if (Sys.Chown(b, it.St.Uid, it.St.Gid)) mine = true; else if (!Sys.Chown(b, uint.MaxValue, it.St.Gid)) Interlocked.Increment(ref c.NoAttr); }
-                bool full = Sys.Chmod(b, c.S.Attrs ? mine ? it.St.Mode : it.St.Mode & 0x1FF : 0x1B6 & ~Nix.Umask);
-                if (c.S.Streams && !Sys.Xattrs(it.Src, path, c.S.Attrs)) full = false; if (!full) Interlocked.Increment(ref c.NoAttr);
+                Meta(c, it, b, path);
             }
             finally { Sys.close(a); if (b >= 0 && Sys.close(b) != 0 && made != null) { int e = Marshal.GetLastPInvokeError(); if (e is 5 or 28 or 122) throw Sys.Err("쓰기 실패", e); } }
             if (c.S.Times) Sys.Times(path, it.Accessed, it.Written);
+        }
+        static void Meta(Ctx c, FileItem it, int b, string path)
+        {
+            bool mine = it.St.Uid == Sys.Uid; if (Sys.Root || c.S.Acl) { if (Sys.Chown(b, it.St.Uid, it.St.Gid)) mine = true; else if (!Sys.Chown(b, uint.MaxValue, it.St.Gid)) Interlocked.Increment(ref c.NoAttr); }
+            bool full = Sys.Chmod(b, c.S.Attrs ? mine ? it.St.Mode : it.St.Mode & 0x1FF : 0x1B6 & ~Nix.Umask); if (c.S.Streams && !Sys.Xattrs(it.Src, path, c.S.Attrs)) full = false; if (!full) Interlocked.Increment(ref c.NoAttr);
+        }
+        /// <summary>원본마다 정해 준 자리에. 자리에 무엇이 있으면 뒤에 번호를 붙임 (덮어쓰지 않음)</summary>
+        static void ExecutePairs(Job job, string dest)
+        {
+            var s = job.Spec; var dm = Disks.Of(dest); var c = new Ctx { Job = job, S = s, NoCase = Loose(dest, dm) }; c.Cmp = c.NoCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal; c.Taken = new(c.Cmp); var walk = new List<(string src, string[] to, bool rename)>(); var srcs = new List<string>(); var made = new HashSet<string>(); var l = s.Pairs.Select(p => (src: Nix.NoSlash(Path.GetFullPath(p.src)), dst: Nix.NoSlash(Path.GetFullPath(p.dst)))).ToList();
+            foreach (var g in l.GroupBy(p => p.src))
+            {
+                if (Nix.Stat(g.Key) is not { } st) { c.Fail(g.Key, g.First().dst, I18n.T("찾을 수 없음")); continue; } srcs.Add(g.Key); if (st.IsDir) foreach (var p in g) { string up = Path.GetDirectoryName(p.dst); while (up != null && Nix.Stat(up, true) == null) up = Path.GetDirectoryName(up); if (up != null && Inside(up, g.Key)) throw new IOException(I18n.F("폴더를 그 안으로 복사 · 이동할 수 없습니다: {0}", g.Key)); } foreach (var d in g.Select(p => Path.GetDirectoryName(p.dst)).Where(made.Add)) Parents(job, d); var to = g.Select(p => p.dst).ToArray();
+                if (s.Op == OpKind.Move && Nix.Stat(Path.GetDirectoryName(to[0]), true)?.Dev == st.Dev) { string t = to[0]; if (Nix.Stat(t) is { } o && !Same(o, st)) t = c.Free(t); try { if (!Nix.RenameNew(g.Key, t)) { if (Same(Nix.Stat(t) ?? default, st)) Nix.Rename(g.Key, t); else throw new IOException(I18n.F("이미 있음: {0}", t)); } job.TotalFiles++; job.DoneFiles++; job.Renamed++; job.Trace.Move(g.Key, t); c.Taken.TryAdd(t, 0); continue; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (Sys.Code(ex) != 18) { job.TotalFiles++; c.Fail(g.Key, t, I18n.T(Nix.Say(ex))); continue; } } } if (s.Op == OpKind.Move) to = new[] { to[0] };
+                walk.Add((g.Key, to, false));
+            }
+            Work(c, walk, srcs, dest, dm);
+        }
+        /// <summary>없는 위 폴더들을 만들고, 맨 위의 새 폴더를 되돌릴 것으로 적음</summary>
+        static void Parents(Job job, string d) { if (d == null || Nix.Stat(d, true) is { IsDir: true }) return; Parents(job, Path.GetDirectoryName(d)); if (Sys.Mkdir(d, 0x1FF)) job.Trace.Dir("", d); }
+        /// <summary>큰 파일 하나를 한 번만 읽어 모든 복사본에 씀. 복제가 되는 디스크거나 조건이 안 맞거나 문제가 생기면 모두 치우고 false (하나씩 하는 길로)</summary>
+        static bool Fan(Ctx c, FileItem it, List<FileItem> more, byte* buf)
+        {
+            var job = c.Job; if (c.S.Again != null || it.St.Links > 1 || it.St.Blocks * 512 < it.Size - (1 << 20) || c.T.Dst.Fat && it.Size > 0xFFFFFFFFL || more.Count > 63) return false; var all = new List<FileItem> { it }; all.AddRange(more); if (all.Any(x => Nix.Stat(x.Dst) != null)) return false; int N = c.T.Chunk, n = all.Count; var fd = new int[n]; Array.Fill(fd, -1); var tmp = new string[n]; long cnt = 0, total = 0; bool ok = false; int a = -1; c.Big.Wait(job.Cts.Token); try
+            {
+                foreach (var x in all) Gate(c, x.Size); a = Sys.OpenRead(it.Src); for (int i = 0; i < n; i++) { string t = Temp(c, all[i].Dst); fd[i] = Sys.Create(t); tmp[i] = t; if (i == 0 && Sys.Clone(fd[0], a)) return false; Sys.Reserve(fd[i], it.Size); } IHasher h = c.S.Verify ? Hashes.New(c.S.HashKind) : null;
+                while (true) { job.Wait(); int r = Sys.Fill(a, buf, N); if (r > 0) { h?.Update(buf, r); foreach (int f in fd) { Sys.Write(f, buf, r); if (c.T.Honest) Sys.Push(f, total, r); cnt += r; Interlocked.Add(ref job.DoneBytes, r); Interlocked.Add(ref job.CopiedBytes, r); Interlocked.Add(ref job.Work, r); Throttle(job, r); } total += r; } if (r < N) break; } if (total != it.Size) return false;
+                if (h != null) { ulong want = h.Final(); for (int i = 0; i < n; i++) { Sys.Settle(fd[i]); job.Current = I18n.T("검증") + ": " + it.Src; if (Hash(c, fd[i], buf, N) != want) return false; } Interlocked.Add(ref job.Work, it.Size * n); }
+                for (int i = 0; i < n; i++) { Meta(c, it, fd[i], tmp[i]); int f = fd[i]; fd[i] = -1; if (Sys.close(f) != 0) return i == 0 ? false : throw Sys.Err("쓰기 실패"); if (c.S.Times) Sys.Times(tmp[i], it.Accessed, it.Written); }
+                ok = true; for (int i = 0; i < n; i++) { string d = all[i].Dst; try { try { Place(tmp[i], d, false); } catch (ExistsException) { d = c.Free(d); Place(tmp[i], d, false); } tmp[i] = null; Interlocked.Increment(ref job.DoneFiles); job.Trace.File(it.Src, d, false); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { all[i].Error = I18n.T(Nix.Say(ex)); lock (job.Failed) job.Failed.Add(all[i]); } } return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Kit.Log("한 번에 여러 개로 쓰지 못해 하나씩 복사: " + ex.Message); return false; }
+            finally { if (a >= 0) Sys.close(a); foreach (int f in fd) if (f >= 0) Sys.close(f); foreach (var t in tmp) if (t != null) Sys.TryUnlink(t); if (!ok) { Interlocked.Add(ref job.DoneBytes, -cnt); Interlocked.Add(ref job.CopiedBytes, -cnt); Interlocked.Add(ref job.Work, -cnt); } c.Big.Release(); }
         }
         static ulong Hash(Ctx c, int f, byte* buf, int n) { Sys.lseek(f, 0, 0); var h = Hashes.New(c.S.HashKind); while (true) { c.Job.Wait(); int r = Sys.Fill(f, buf, n); if (r > 0) h.Update(buf, r); if (r < n) return h.Final(); } }
 

@@ -41,7 +41,7 @@ namespace MapNow
             var s = j.Spec; try
             {
                 using (var me = Process.GetCurrentProcess()) Safe.Write(FileOf(j.Tag), MiniJson.Write(MiniJson.O("v", 1, "move", s.Op == OpKind.Move, "src", sources.Cast<object>().ToList(), "dest", dest, "verify", s.Verify, "hash", s.HashKind, "mirror", s.Mirror, "purge", s.MirrorPurge,
-                    "conflict", (s.Plan != null ? Conflict.Ask : s.Conflict).ToString(), "acl", s.Acl, "times", s.Times, "attrs", s.Attrs, "streams", s.Streams, "x", s.Exclude.Cast<object>().ToList(), "start", (s.Again ?? DateTime.UtcNow).Ticks.ToString(), "pid", (double)me.Id, "pstart", StartOf(me).ToString())));
+                    "conflict", (s.Plan != null ? Conflict.Ask : s.Conflict).ToString(), "acl", s.Acl, "times", s.Times, "attrs", s.Attrs, "streams", s.Streams, "x", s.Exclude.Cast<object>().ToList(), "start", (s.Again ?? DateTime.UtcNow).Ticks.ToString(), "pairs", s.Pairs?.SelectMany(p => new object[] { p.src, p.dst }).ToList(), "pid", (double)me.Id, "pstart", StartOf(me).ToString())));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Kit.Log("이어 하기 기록 실패: " + ex.Message); }
         }
@@ -58,7 +58,7 @@ namespace MapNow
                     var j = MiniJson.Parse(File.ReadAllText(f)); List<string> L(string k) => (MiniJson.Arr(MiniJson.Get(j, k)) ?? new List<object>()).OfType<string>().ToList(); bool B(string k) => MiniJson.Get(j, k) is bool b && b; var src = L("src"); string dest = MiniJson.Str(j, "dest"); if (src.Count == 0 || string.IsNullOrEmpty(dest)) continue;
                     if (!long.TryParse(MiniJson.Str(j, "start"), out long st) || st <= 0 || st > DateTime.MaxValue.Ticks) continue; long.TryParse(MiniJson.Str(j, "pstart"), out long ps); Enum.TryParse(MiniJson.Str(j, "conflict"), out Conflict cf);
                     var c = new Halted { Tag = Path.GetFileNameWithoutExtension(f), File_ = f, Started = new DateTime(st, DateTimeKind.Utc), Pid = MiniJson.Get(j, "pid") is double pd ? (int)pd : 0, PidStart = ps };
-                    c.Spec = new JobSpec { Op = B("move") ? OpKind.Move : OpKind.Copy, Sources = src, Dest = dest, Verify = B("verify"), HashKind = MiniJson.Str(j, "hash") ?? "xxhash", Mirror = B("mirror"), MirrorPurge = B("purge"), Conflict = cf, Acl = B("acl"), Times = B("times"), Attrs = B("attrs"), Streams = B("streams"), Exclude = L("x"), Again = c.Started };
+                    c.Spec = new JobSpec { Op = B("move") ? OpKind.Move : OpKind.Copy, Sources = src, Dest = dest, Verify = B("verify"), HashKind = MiniJson.Str(j, "hash") ?? "xxhash", Mirror = B("mirror"), MirrorPurge = B("purge"), Conflict = cf, Acl = B("acl"), Times = B("times"), Attrs = B("attrs"), Streams = B("streams"), Exclude = L("x"), Again = c.Started }; var pr = L("pairs"); if (pr.Count > 1) c.Spec.Pairs = Enumerable.Range(0, pr.Count / 2).Select(i => (pr[i * 2], pr[i * 2 + 1])).ToList();
                     if (!Running(c)) r.Add(c);
                 }
                 catch (Exception ex) when (ex is IOException || ex is FormatException || ex is UnauthorizedAccessException) { Kit.Log("이어 하기 기록을 읽지 못함: " + ex.Message); }
@@ -83,6 +83,7 @@ namespace MapNow
             int n = 0; string tag = "." + c.Tag; bool Mine(string name) => name.EndsWith(".mapnow~", StringComparison.Ordinal) && name.LastIndexOf(tag, StringComparison.Ordinal) is int i && i >= 0 && name.Length - i < tag.Length + 20;
             void Walk(string src, string dst) { ct.ThrowIfCancellationRequested(); List<string> subs; try { (subs, n) = Clean(src, dst, Mine, n); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return; } foreach (var s in subs) Walk(Path.Combine(src, s), Path.Combine(dst, s)); }
             if (Directory.Exists(c.Spec.Dest)) { Clean(null, c.Spec.Dest, Mine, 0, k => n += k); foreach (var s in c.Spec.Sources) { string t = Path.Combine(c.Spec.Dest, Path.GetFileName(s.TrimEnd('\\', '/'))); if (Directory.Exists(t)) Walk(s, t); } }
+            if (c.Spec.Pairs != null) { foreach (var d in c.Spec.Pairs.Select(p => Path.GetDirectoryName(p.dst)).Distinct()) if (d != c.Spec.Dest && Directory.Exists(d)) Clean(null, d, Mine, 0, k => n += k); foreach (var (s, t) in c.Spec.Pairs) if (Directory.Exists(t) && Directory.Exists(s)) Walk(s, t); }
             return n;
         }
         static void Clean(string src, string dst, Func<string, bool> mine, int n, Action<int> add) { try { add(Clean(src, dst, mine, n, false).n); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { } }
@@ -100,7 +101,7 @@ namespace MapNow
         /// <summary>쓰다 만 것만 치우고 기록을 지움 (다 옮긴 것과 원본은 그대로)</summary>
         public static int Drop(Halted c) { int n = Sweep(c); Forget(c.Tag); return n; }
         /// <summary>이어서 할 작업 설명. 쓰다 만 것을 먼저 치우고 앞의 기록은 지움 (새 작업이 다시 적음)</summary>
-        public static JobSpec Take(Halted c) { Sweep(c); Forget(c.Tag); var s = c.Spec; s.Sources = s.Sources.Where(p => File.Exists(p) || Directory.Exists(p) || There(p)).ToList(); return s; }
+        public static JobSpec Take(Halted c) { Sweep(c); Forget(c.Tag); var s = c.Spec; s.Sources = s.Sources.Where(p => File.Exists(p) || Directory.Exists(p) || There(p)).ToList(); s.Pairs?.RemoveAll(p => !There(p.src)); return s; }
 #if LINUX
         static bool There(string p) => Sys.Exists(p);
 #else

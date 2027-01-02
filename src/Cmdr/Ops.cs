@@ -47,6 +47,22 @@ namespace MapNow
 
         public static Job Run(string title, IEnumerable<string> src, string dest, Action<Job> run, params string[] touch) => Start(Custom(title, src, dest, run), touch);
 
+        /// <summary>준비된 작업을 대기열에 (touch = 끝나면 다시 읽을 곳)</summary>
+        public static Job Go(JobSpec s, params string[] touch) => Start(s, touch);
+        /// <summary>자리와 이름을 정한 복사를 대기열에</summary>
+        public static Job CopyAt(List<(string src, string dst)> pairs, string dest) => Start(Prefs.Spec(OpKind.Copy, new List<string>(), dest).At(pairs, dest), pairs.Select(p => Path.GetDirectoryName(p.dst)).Concat(new[] { dest }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        /// <summary>고른 것마다 바로 옆에 복사본 n 개</summary>
+        public static Job Dup(IList<string> paths, int n = 1) { var all = new List<(string, string)>(); foreach (var g in paths.GroupBy(p => Path.GetDirectoryName(p), StringComparer.OrdinalIgnoreCase)) all.AddRange(Ren.Copies.Again(g.ToList(), g.Key, n)); return all.Count == 0 ? null : CopyAt(all, Path.GetDirectoryName(paths[0])); }
+        /// <summary>붙여넣기. 같은 것을 거듭 붙여넣거나(again) 제자리 · 똑같은 파일 위에 붙여넣으면 묻지 않고 번호를 붙인 복사본을 또 만듦. 이름만 같고 다른 것이면 정해 둔 대로(묻기 …)</summary>
+        public static Job Paste(List<string> paths, string to, bool move, bool again)
+        {
+            if (paths.Count == 0) return null; string from = Vfs.Parent(paths[0]); if (move || Vfs.KindOf(to) != Place.Local || paths.Any(p => Vfs.KindOf(p) != Place.Local)) return Transfer(ClipX.Items(paths), from, to, move); var num = new List<string>(); var ask = new List<string>(); bool twin = false; foreach (var p in paths)
+            {
+                string t = Path.Combine(to, Path.GetFileName(p.TrimEnd('\\'))); if (!Native.Stat(t, out var b)) { num.Add(p); continue; } bool same = again || string.Equals(Path.GetDirectoryName(p), to.Length > 3 ? to.TrimEnd('\\') : to, StringComparison.OrdinalIgnoreCase) || Native.SameId(p, t) || Native.Stat(p, out var a) && ((a.Attr | b.Attr) & Native.A_DIR) == 0 && a.SizeLow == b.SizeLow && a.SizeHigh == b.SizeHigh && a.Written == b.Written; if (same) { num.Add(p); twin = true; } else ask.Add(p);
+            }
+            if (!twin) return Transfer(ClipX.Items(paths), from, to, false); var j = CopyAt(Ren.Copies.Again(num, to), to); return ask.Count > 0 ? Transfer(ClipX.Items(ask), from, to, false) : j;
+        }
+
         static string Names(IList<VItem> it) => it.Count == 1 ? it[0].Name : I18n.F("{0}개 항목", it.Count);
 
         // ═══════════ 복사 · 이동 ═══════════

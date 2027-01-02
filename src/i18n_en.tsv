@@ -2005,3 +2005,238 @@ Windows 드라이브에 남겨 둘 공간	Keep free on the Windows drive
 시스템 디스크에 남겨 둘 공간	Keep free on the system disk
 무엇이 디스크를 채우는지 보고, 자리를 남긴 채 옮깁니다. 보는 것은 읽기만 합니다.	See what fills the disk and move folders while leaving a link. Looking changes nothing.
 파일 수	Files
+적용할 곳	Apply to
+전체	Whole name
+이름 뒤	After the name
+이름 앞	Before the name
+글자 자리	At a position
+이름 대신	Instead of the name
+붙이기	Add
+앞에 붙이기	Add in front
+붙일 글	Text
+뒤에 붙이기	Add behind
+확장자 앞에 붙입니다	Goes before the extension
+중간에 넣기	Insert inside
+넣을 글	Text
+몇 번째 글자 앞	Before character no.
+뒤에서부터 셈	Count from the end
+폴더 이름 붙이기	Add folder name
+자리	Place
+사이에	Between
+몇 단계 위 폴더	Levels up
+날짜 · 시각 붙이기	Add date · time
+찍은 날짜 · 수정한 날짜 · 오늘	Date taken · modified · today
+직접 적기	Own text
+직접	Own
+찍은 날짜가 없으면 수정한 날짜	Use the modified date if there is no date taken
+찍은 날짜 없음	no date taken
+사진 · 영상 · 음악 정보	Photo · video · music
+카메라 · 크기 · 길이 · 제목 · 가수 · 트랙	Camera · size · length · title · artist · track
+가로x세로	Width x height
+영상 · 음악 길이	Length
+트랙 번호	Track number
+가수 - 제목	Artist - title
+트랙 제목	Track title
+그 정보가 없음	not in the file
+바꾸기 · 지우기	Replace · remove
+글자 바꾸기	Replace text
+처음 것만	First one only
+여러 쌍	More pairs
+한 줄에 하나씩: 찾을 글 => 바꿀 글	One per line: find => replace with
+글자 지우기	Remove text
+지울 글	Text to remove
+적은 글자를 하나하나	Each of these characters
+괄호 안 지우기	Remove (brackets)
+괄호	Brackets
+모든 괄호	All brackets
+여는 글	Opens with
+닫는 글	Closes with
+괄호만 지우고 안의 글은 남기기	Remove only the brackets, keep the text
+자리로 지우기	Remove by position
+몇 번째 글자부터	From character no.
+몇 글자	How many
+거기만 남기기	Keep only these
+숫자만 남기기	Digits only
+숫자 지우기	Remove digits
+번호 붙이기	Add number
+폴더마다 처음부터	Start again in each folder
+번호 자릿수 맞추기	Pad numbers
+어느 숫자	Which numbers
+모든 숫자	All numbers
+처음 숫자	First number
+마지막 숫자	Last number
+다듬기	Tidy
+빈칸 정리	Tidy spaces
+앞뒤 빈칸을 지우고 이어진 빈칸은 하나로	Trims both ends and joins repeated spaces
+빈칸을 모두 지우기	Remove all spaces
+모두 지우기	Remove all
+빈칸 ↔ 기호	Space ↔ sign
+찾을 것	Find
+빈칸	Space
+바꿀 것	Replace with
+한글 자모 합치기	Join split Hangul
+맥에서 온 'ㅅㅏㅈㅣㄴ' 처럼 풀린 이름을 고칩니다	Repairs Korean names that a Mac left split into letters
+못 쓰는 글자 바꾸기	Forbidden characters
+Windows 이름에 쓸 수 없는 \\ / : * ? " < > |	Characters Windows does not allow in names: \\ / : * ? " < > |
+비슷한 글자 (：？)	Look-alikes (：？)
+%XX 풀기	Decode %XX
+인터넷 주소처럼 바뀐 이름: %ED%95%9C → 한	Names turned into web addresses: %C3%A9 → é
+바꾸기 · 더하기 · 지우기	Change · add · remove
+더하기	Add
+소문자로	To lower case
+대문자로	To upper case
+통째로	Whole name
+이름 새로 짓기	Name from a pattern
+[N] 이름 · [C] 번호 처럼 섞어 적기	Mix words such as [N] name and [C] number
+글로 고치기	Edit as text
+새 이름을 글처럼 고치거나 엑셀에서 붙여넣기	Edit the new names as text or paste them from Excel
+번호 세 자리	Number with 3 digits
+찍은 날짜와 시각	Date and time taken
+너무 긴 이름	name too long
+정규식이 너무 오래 걸려 멈췄습니다	the regular expression took too long and was stopped
+목록의 이름과 맞는 줄이 없습니다.	No line matches a name in the list.
+줄이 {0}개인데 파일은 {1}개입니다. 한 줄에 이름 하나씩, 차례를 맞춰 주세요.	There are {0} lines but {1} files. Put one name per line, in the same order.
+빈 목록입니다.	The list is empty.
+다른 프로그램이 쓰고 있습니다	in use by another program
+원래대로 돌리지 못했습니다: {0}	could not be put back: {0}
+이름을 바꾸다 꺼진 일을 원래대로 되돌렸습니다: {0}	A rename was cut off, so all names were put back: {0}
+이름 (1)	name (1)
+이름_001	name_001
+이름 - 복사본 1	name - copy 1
+001 이름	001 name
+이름_날짜_1	name_date_1
+이름이 같은 것이 둘 이상이라 한 폴더에 담을 수 없습니다: {0}	Two or more have the same name and cannot go into one folder: {0}
+파일 더하기…	Add files…
+모두 빼기	Clear list
+종류순	By type
+직접 정한 순서	My own order
+고른 줄을 위로 (Alt+↑)	Move the chosen rows up (Alt+↑)
+고른 줄을 아래로 (Alt+↓)	Move the chosen rows down (Alt+↓)
+한 단계 앞으로 (Ctrl+Z)	One step back (Ctrl+Z)
+다시 (Ctrl+Y)	Again (Ctrl+Y)
+저장해 둔 단계 ▾	Saved steps ▾
+지난 기록 ▾	History ▾
+글로 고치기…	Edit as text…
+새 이름을 글처럼 고치기 · 엑셀에서 붙여넣기 · CSV	Edit the new names as text · paste from Excel · CSV
+왼쪽 단추를 누를 때마다 한 단계씩 쌓입니다. '이름 바꾸기' 를 누르기 전에는 파일이 바뀌지 않습니다.   ✕	Each button on the left adds one step. Nothing changes on disk until you press 'Rename'.   ✕
+이름만 바꾸기	Rename only
+다른 폴더로 옮기며 바꾸기	Move to another folder and rename
+새 이름으로 복사본 만들기	Make copies with the new names
+넣을 폴더	Target folder
+겹치면 뒤에 (2) 붙이기	Add (2) if names clash
+다음 문제로	Next problem
+방금 바꾼 것 되돌리기	Undo this rename
+이름 바꿀 파일	Files to rename
+휴대폰 · 서버 · 압축 파일 안의 것은 먼저 이 PC 로 복사한 뒤에 여러 개로 만들 수 있습니다.	Copy files from a phone, server or archive to this PC first, then make several copies.
+그 파일들이 이제 없습니다.	Those files are no longer there.
+여러 개로 붙여넣기	Paste several copies
+이 폴더에	Into this folder
+폴더 하나씩에	One folder each
+몇 개	Copies
+넣을 곳	Into
+생길 이름	New name
+rename <파일 · 폴더>... [단계]... [--dry]	rename <files · folders>... [steps]... [--dry]
+이름 여러 개 바꾸기 — 단계를 적은 차례대로 적용. --dry = 미리보기만. 하나라도 안 되면 모두 그대로	Rename many: steps are applied in the order given. --dry = preview only. All or nothing
+  --front <글>  --back <글>  --replace <찾을 글> <바꿀 글>  --regex <식> <바꿀 글>  --del <글>  --name <무늬>	  --front <text>  --back <text>  --replace <find> <with>  --regex <find> <with>  --del <text>  --name <pattern>
+앞 · 뒤에 붙이기 · 바꾸기 · 지우기 · 새로 짓기 ([N] 이름 [C:3] 번호 [Taken] 찍은 날짜 [Camera] [Title] …)	Add in front · behind · replace · remove · new name ([N] name [C:3] number [Taken] date taken [Camera] [Title] …)
+  --number <시작>  --pad <자릿수>  --brackets  --trim  --lower  --upper  --ext <확장자>  --date  --nfc  --percent	  --number <start>  --pad <digits>  --brackets  --trim  --lower  --upper  --ext <extension>  --date  --nfc  --percent
+번호 · 자릿수 · 괄호 안 지우기 · 빈칸 정리 · 소문자 · 대문자 · 확장자 · 찍은 날짜 앞에 · 한글 자모 합치기 · %XX 풀기	Number · pad · remove brackets · tidy spaces · lower · upper · extension · date taken in front · join split Hangul · decode %XX
+  --recipe <저장한 이름>  --list <글 파일>  --csv <파일>	  --recipe <saved name>  --list <text file>  --csv <file>
+앱에서 저장해 둔 단계 · 한 줄에 하나씩 적은 새 이름 · 표(지금 이름, 새 이름)	Steps saved in the app · new names one per line · table (current name, new name)
+  --tree  --sort name|time|size|ext  --to <폴더>  --copy  --suffix	  --tree  --sort name|time|size|ext  --to <folder>  --copy  --suffix
+폴더 안의 파일 모두 · 순서 · 다른 폴더로 옮기며 · 복사본으로 · 겹치면 (2)	All files inside folders · order · move to a folder · as copies · (2) on a clash
+지난 이름 바꾸기 보기 · 마지막 것 되돌리기	Show past renames · undo the last one
+copies <파일 · 폴더>... -n <개수> [--to <폴더>] [--name <무늬>] [--each]	copies <files · folders>... -n <count> [--to <folder>] [--name <pattern>] [--each]
+복사본 여러 개 만들기 (무늬 기본 "[N] ([C])", --each = 폴더 하나씩에)	Make several copies (default pattern "[N] ([C])", --each = one folder each)
+값이 없습니다: {0}	Value missing: {0}
+수가 아닙니다: {0}	Not a number: {0}
+저장해 둔 단계가 없습니다: {0}	No saved steps with this name: {0}
+아직 바꾼 것이 없습니다	Nothing renamed yet
+개수	Count
+바꿈	renamed
+되돌릴 것이 없습니다.	Nothing to undo.
+{0}개를 원래 이름으로 되돌렸습니다.	Put back the names of {0} items.
+파일과 바꿀 방법을 주세요. 예: swifthaul rename *.jpg --replace IMG_ 여행_ --dry	Give files and what to do. Example: swifthaul rename *.jpg --replace IMG_ trip_ --dry
+이 단계를 쓸 수 없습니다	This step cannot be used
+{0}개의 이름을 바꿨습니다.	Renamed {0} items.
+되돌리기: swifthaul rename --undo	Undo: swifthaul rename --undo
+바꿀 수 없는 것이 있어 모두 원래 이름으로 두었습니다.	Some could not be renamed, so all names were left as they were.
+파일과 개수를 주세요. 예: swifthaul copies 표지.psd -n 5	Give a file and a count. Example: swifthaul copies cover.psd -n 5
+폴더를 만들 수 없음	cannot create the folder
+이름을 바꿀 파일이나 폴더를 여기에 끌어다 놓으세요.	Drop the files or folders to rename here.
+이름을 바꿀 파일	Files to rename
+이 폴더 안의 파일을 모두 넣습니다 (하위 폴더까지)	Adds all files in this folder (subfolders too)
+폴더를 어떻게 넣을까요?	How should the folder be added?
+폴더 자신의 이름을 바꾸기	Rename the folder itself
+안의 파일을 모두 넣기 (하위 폴더까지)	Add all files inside (subfolders too)
+안의 파일과 폴더를 모두 넣기	Add all files and folders inside
+담는 중 · {0}개	Adding · {0}
+새로 담을 것이 없습니다.	Nothing new to add.
+이 PC 의 파일만 담을 수 있습니다.	Only files on this PC can be added.
+이 단계 빼기	Remove this step
+잠깐 끄기	Switch off for now
+앞으로 옮기기	Move earlier
+뒤로 옮기기	Move later
+단계 모두 빼기	Remove all steps
+파일에서 정보를 읽는 중 · {0} / {1}	Reading info from the files · {0} / {1}
+문제 {0}개: 고치기 전에는 바꿀 수 없습니다	{0} problems to solve before renaming
+복사하기	Copy
+바꾸는 중 · {0} / {1}	Renaming · {0} / {1}
+멈췄습니다. 이름은 모두 그대로입니다.	Stopped. All names are as they were.
+바꾸다 멈췄습니다. 아래 것은 원래대로 돌리지 못했습니다.	Stopped while renaming. These could not be put back:
+이것만 빼고 바꾸기	Rename the others
+넣을 폴더를 처음부터 끝까지 적어 주세요 (예: D:\\사진).	Enter the full path of the folder (e.g. D:\\Photos).
+새 이름으로 이동	Move with new names
+새 이름으로 복사	Copy with new names
+작업을 시작했습니다. 진행은 SwiftMV 의 '작업' 에서 볼 수 있습니다.	Started. Follow it under 'Jobs' in SwiftMV.
+{0}개를 다시 바꿨습니다.	Renamed {0} items again.
+새 이름을 직접 고치기	Edit the new name
+새 이름 목록 복사	Copy the new names
+폴더에서 보기	Show in folder
+고른 것만 남기기	Keep only the chosen ones
+바뀌지 않는 것 빼기	Remove the unchanged ones
+마지막에 쓴 단계	Steps used last
+지금 단계를 이름 붙여 저장…	Save these steps under a name…
+저장할 이름 (예: 여행 사진)	Name (e.g. Trip photos)
+단계 저장	Save steps
+'{0}' (으)로 저장했습니다.	Saved as '{0}'.
+저장한 것 지우기	Delete saved steps
+지울 것을 고르세요.	Choose what to delete.
+{0}개를 다시 바꿀까요?\n\n{1}	Rename {0} items again?\n\n{1}
+{0}개를 원래 이름으로 되돌릴까요?\n\n{1}	Put back the names of {0} items?\n\n{1}
+다시 바꾸기	Rename again
+한 줄에 이름 하나입니다. 고치거나, 표 · 메모장에서 복사한 목록을 붙여넣으세요. 줄 수와 차례가 표와 같아야 합니다.	One name per line. Edit them or paste a list copied from a table or text editor. Keep the same number of lines and the same order.
+한 줄에 이름 하나입니다. 오른쪽을 고치거나, 엑셀 · 메모장에서 복사한 목록을 붙여넣으세요. 줄 수와 차례가 왼쪽과 같아야 합니다.	One name per line. Edit the right side or paste a list copied from Excel or Notepad. Keep the same number of lines and the same order as on the left.
+{0}줄 · 파일은 {1}개	{0} lines · {1} files
+CSV 열기…	Open CSV…
+CSV 저장…	Save CSV…
+이름 목록	Name list
+표	Table
+저장했습니다: {0}	Saved: {0}
+{0}개를 읽었습니다. '적용' 을 누르면 들어갑니다.	Read {0} names. Press 'Apply' to use them.
+{0}개를 만듭니다	Makes {0}
+자리가 모자랍니다 ({0} 남음)	not enough space ({0} free)
+단추를 누를 때마다 한 단계씩 쌓이고, 결과가 바로 보입니다.	Each button adds one step, and the result shows at once.
+여러 개로 붙여넣기…	Paste several copies…
+여러 개로 붙여넣기… (Ctrl+Shift+V)	Paste several copies… (Ctrl+Shift+V)
+앞에 복사한 것 붙여넣기…	Paste something copied earlier…
+한 번 더 만들기 (복사본)	Duplicate here
+한 번 더 만들기 (Shift+F5)	Duplicate here (Shift+F5)
+복사본 여러 개 만들기…	Make several copies…
+이름 여러 개 바꾸기… (F2)	Rename many… (F2)
+새 폴더 · 이름 바꾸기 (여럿이면 한꺼번에)	New folder · rename (all chosen at once)
+여러 개로 · 앞에 복사한 것 붙여넣기	Paste several copies · something copied earlier
+이름 여러 개 바꾸기 (Ctrl+M)	Rename many (Ctrl+M)
+이름 바꾸기 · 이름 여러 개 바꾸기	Rename · rename many
+먼저 파일이나 폴더를 복사(Ctrl+C)하세요.	Copy files or folders first (Ctrl+C).
+아직 복사한 것이 없습니다 (SwiftHaul 을 켠 뒤로)	Nothing copied yet (since SwiftHaul was started)
+여러 개를 골랐습니다.  F2 = 이름 한꺼번에 바꾸기  ·  복사한 뒤 Ctrl+Shift+V = 여러 개로 붙여넣기   ✕	Several items chosen.  F2 = rename them all at once  ·  after copying, Ctrl+Shift+V = paste several copies   ✕
+start search [찾기 말] | mv | command | bar | rename [파일]...	start search [words] | mv | command | bar | rename [files]...
+start search [찾기 말] | mv | explore [폴더] | command [폴더] | bar | rename [파일]...	start search [words] | mv | explore [folder] | command [folder] | bar | rename [files]...
+{0} × {1}	{0} × {1}
+복사본	copy
+고른 것 빼기	Remove
+대소문자 바꾸기	Change case
+확장자 바꾸기	Change extension
+기록 모두 지우기…	Clear history…
+지난 이름 바꾸기의 기록을 지웁니다. 파일은 그대로지만, 더는 되돌릴 수 없습니다.	This deletes the history of past renames. Your files stay as they are, but those renames can no longer be undone.

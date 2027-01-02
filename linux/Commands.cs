@@ -19,7 +19,7 @@ namespace MapNow
             {
                 switch (cmd)
                 {
-                    case "copy": case "cp": case "c": return Copy(a, OpKind.Copy); case "move": case "mv": case "m": return Copy(a, OpKind.Move); case "find": case "search": case "f": return Search_(a); case "disk": case "disks": return Disk(a); case "trash": return Trash(a); case "start": return Start(a); case "explore": case "explorer": return Start(a.Prepend("explore").ToList()); case "shell": return Shell_(a); case "folders": return FolderApp.Run(a); case "space": return HaulCli.Space(a); case "relocate": return HaulCli.Relocate(a); case "resume": return HaulCli.Resume(a); default: return null;
+                    case "copy": case "cp": case "c": return Copy(a, OpKind.Copy); case "move": case "mv": case "m": return Copy(a, OpKind.Move); case "find": case "search": case "f": return Search_(a); case "disk": case "disks": return Disk(a); case "trash": return Trash(a); case "start": return Start(a); case "explore": case "explorer": return Start(a.Prepend("explore").ToList()); case "shell": return Shell_(a); case "folders": return FolderApp.Run(a); case "space": return HaulCli.Space(a); case "relocate": return HaulCli.Relocate(a); case "resume": return HaulCli.Resume(a); case "rename": case "ren": return RenCli.Rename(a); case "copies": return RenCli.Many(a); default: return null;
                 }
             }
             catch (OperationCanceledException) { Cli.ProgressEnd(); Cli.Err("취소했습니다"); return 130; }
@@ -29,9 +29,9 @@ namespace MapNow
         {
             "copy <원본>... <대상 폴더> [옵션]", "복사 — 원본(파일 · 폴더)을 대상 폴더 안으로", "move <원본>... <대상 폴더> [옵션]", "이동 — 같은 디스크면 이름만 바꿔 바로 끝남", "  --verify [--hash xxhash|crc32]", "다 쓴 뒤 디스크에서 다시 읽어 원본 해시와 비교", "  --overwrite | --skip | --newer | --rename | --changed", "같은 이름이 있을 때 (기본: 물어보기, -y = 덮어쓰기, 입력이 없으면 건너뛰기)",
             "  --mirror [--purge]", "대상을 원본과 똑같이 (바뀐 것만 복사 + 원본에 없는 것은 휴지통으로, 휴지통이 없는 곳이면 그대로 둠. --purge 는 바로 지움)", "  -t <작업자 수>  --buf <MB>  -x <패턴>  --retries <횟수>", "성능 (기본: 디스크를 보고 자동) · 빼기(* ?) · 다시 시도", "  --owner  --no-times  --no-attrs  --no-xattrs", "주인 · 그룹까지 · 시간 · 권한 · 태그(확장 속성) 보존 끄기", "  --limit <MB/s>  --low  --eject", "속도 제한 · 뒤에서 조용히 · 끝나면 USB 꺼내기",
-            "find <찾기 말> [옵션]", "이름으로 바로 찾기 (찾기 말은 Everything 과 같음)", "  -n <개수>  -o <건너뛸 개수>  -s <name|path|size|time|created|ext>  -desc", "개수 · 순서", "  -r  -i  -w  -p  -a  -path <폴더>  -parent <폴더>", "정규식 · 대소문자 구분 · 낱말 전체 · 경로까지 · 악센트 구분 · 그 폴더 안에서", "  -size  -dm  -count  -0", "크기 · 날짜도 보이기 · 개수만 · 이름 사이를 0 으로 (xargs -0)", "trash <파일>...", "휴지통으로 (휴지통이 없는 곳이면 지우지 않고 알림)", "disks", "연결된 디스크와 자동으로 고를 설정", "start search [찾기 말] | mv | explore [폴더] | command [폴더] | bar", "그 모드로 열기 (bar = 찾기 막대)", FolderApp.Help[0], FolderApp.Help[1], "shell on|off|status", "파일 관리자의 오른쪽 클릭 메뉴",
+            "find <찾기 말> [옵션]", "이름으로 바로 찾기 (찾기 말은 Everything 과 같음)", "  -n <개수>  -o <건너뛸 개수>  -s <name|path|size|time|created|ext>  -desc", "개수 · 순서", "  -r  -i  -w  -p  -a  -path <폴더>  -parent <폴더>", "정규식 · 대소문자 구분 · 낱말 전체 · 경로까지 · 악센트 구분 · 그 폴더 안에서", "  -size  -dm  -count  -0", "크기 · 날짜도 보이기 · 개수만 · 이름 사이를 0 으로 (xargs -0)", "trash <파일>...", "휴지통으로 (휴지통이 없는 곳이면 지우지 않고 알림)", "disks", "연결된 디스크와 자동으로 고를 설정", "start search [찾기 말] | mv | explore [폴더] | command [폴더] | bar | rename [파일]...", "그 모드로 열기 (bar = 찾기 막대)", FolderApp.Help[0], FolderApp.Help[1], "shell on|off|status", "파일 관리자의 오른쪽 클릭 메뉴",
             "  --keep-free <GB>  --report <파일>", "대상에 남겨 둘 공간 (모자라면 먼저 물음) · 결과를 글(.txt)이나 표(.csv)로 저장"
-        }.Concat(HaulCli.Help).ToArray();
+        }.Concat(HaulCli.Help).Concat(RenCli.Help).ToArray();
 
         static int Copy(List<string> a, OpKind op)
         {
@@ -93,7 +93,7 @@ namespace MapNow
         }
         static int Start(List<string> a)
         {
-            string id = a.FirstOrDefault()?.ToLowerInvariant() ?? "command"; string v = id switch { "search" or "swiftsearch" => "--search", "mv" or "swiftmv" => "--mv", "command" or "swiftcommand" => "--command", "explore" or "explorer" or "swiftexplorer" => "--explore", "bar" => "--bar", _ => null }; if (v == null) { Cli.Err("모드를 주세요: search · mv · command · explore · bar"); return 2; } return Kit.Spawn(Kit.LaunchPath, a.Skip(1).Select(x => v is "--command" or "--explore" ? Path.GetFullPath(x) : x).Prepend(v).ToArray()) ? 0 : 1;
+            string id = a.FirstOrDefault()?.ToLowerInvariant() ?? "command"; string v = id switch { "search" or "swiftsearch" => "--search", "mv" or "swiftmv" => "--mv", "command" or "swiftcommand" => "--command", "explore" or "explorer" or "swiftexplorer" => "--explore", "bar" => "--bar", "rename" => "--rename", _ => null }; if (v == null) { Cli.Err("모드를 주세요: search · mv · command · explore · bar"); return 2; } return Kit.Spawn(Kit.LaunchPath, a.Skip(1).Select(x => v is "--command" or "--explore" or "--rename" ? Path.GetFullPath(x) : x).Prepend(v).ToArray()) ? 0 : 1;
         }
         static int Shell_(List<string> a)
         {
@@ -104,7 +104,7 @@ namespace MapNow
     /// <summary>파일 관리자의 오른쪽 클릭 메뉴</summary>
     static class Menu
     {
-        static List<FmItem> Items() => new() { new() { Id = "copy", Text = "SwiftHaul 로 복사…", Args = new[] { "--copy-to" } }, new() { Id = "move", Text = "SwiftHaul 로 이동…", Args = new[] { "--move-to" } }, new() { Id = "open", Text = "SwiftCommand 에서 열기", Args = new[] { "--command" }, Main = false } };
+        static List<FmItem> Items() => new() { new() { Id = "copy", Text = "SwiftHaul 로 복사…", Args = new[] { "--copy-to" } }, new() { Id = "move", Text = "SwiftHaul 로 이동…", Args = new[] { "--move-to" } }, new() { Id = "rename", Text = "이름 여러 개 바꾸기…", Args = new[] { "--rename" } }, new() { Id = "open", Text = "SwiftCommand 에서 열기", Args = new[] { "--command" }, Main = false } };
         public static bool On { get => Kit.GetBool("shell.menu", false); set { Kit.Set("shell.menu", value); FileMenu.Set(value, Items(), new string[0], new string[0]); } }
         public static void Refresh() { string now = Kit.LaunchPath + "|" + I18n.En + "|" + Kit.Version + "|" + string.Join(",", FileMenu.Found); if (!On || Kit.Get("shell.at") == now) return; try { FileMenu.Set(true, Items(), new string[0], new string[0]); Kit.Set("shell.at", now); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Kit.Log("파일 관리자 메뉴 갱신 실패: " + ex.Message); } }
     }

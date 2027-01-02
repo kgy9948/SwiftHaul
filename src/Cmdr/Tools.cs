@@ -32,44 +32,9 @@ namespace MapNow
         public static (string b, string e) Split(string n, bool dir) { int i = dir ? -1 : n.LastIndexOf('.'); return i > 0 && i < n.Length - 1 ? (n.Substring(0, i), n.Substring(i + 1)) : (n, ""); }
 
         public sealed class Rule { public string Name = "[N]", Ext = "[E]", Find = "", With = ""; public bool Regex, CaseSens, All = true; public int Where; public int Case; public int Start = 1, Step = 1, Digits = 1; }
-        /// <summary>
-        /// 무늬: [N] 이름 · [N2-5] 이름의 2~5번째 글자 · [N-3] 끝 3글자 · [E] 확장자 · [C] 번호 · [P] 폴더 이름 · [Y][M][D][h][m][s] 수정 날짜 · [T] 지금 날짜 · [S] 크기(바이트)
-        /// </summary>
-        public static string Apply(Rule r, string name, bool dir, DateTime t, long size, string parent, int index)
-        {
-            var (b, e) = Split(name, dir);
-            string Exp(string pat) => System.Text.RegularExpressions.Regex.Replace(pat, @"\[([A-Za-z])(-?\d+)?(?:-(\d+))?(?::(\d+))?\]", m =>
-            {
-                string k = m.Groups[1].Value, src = k == "N" ? b : k == "E" ? e : k == "P" ? parent : null;
-                if (src != null)
-                {
-                    if (!m.Groups[2].Success) return src; int a = int.Parse(m.Groups[2].Value); if (a < 0) return src.Length <= -a ? src : src.Substring(src.Length + a);
-                    int z = m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : a; a = Math.Max(1, a); return a > src.Length ? "" : src.Substring(a - 1, Math.Max(0, Math.Min(src.Length, z) - a + 1));
-                }
-                switch (k)
-                {
-                    case "C": return (r.Start + (long)index * r.Step).ToString().PadLeft(m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : r.Digits, '0');
-                    case "Y": return t.ToString("yyyy"); case "M": return t.ToString("MM"); case "D": return t.ToString("dd"); case "h": return t.ToString("HH"); case "m": return t.ToString("mm"); case "s": return t.ToString("ss");
-                    case "T": return DateTime.Now.ToString("yyyy-MM-dd"); case "S": return size < 0 ? "" : size.ToString();
-                }
-                return m.Value;
-            });
-            string nb = Exp(r.Name), ne = dir ? "" : Exp(r.Ext);
-            if (r.Find.Length > 0)
-            {
-                var opt = r.CaseSens ? RegexOptions.None : RegexOptions.IgnoreCase; var rx = new Regex(r.Regex ? r.Find : System.Text.RegularExpressions.Regex.Escape(r.Find), opt | RegexOptions.CultureInvariant); string w = r.Regex ? r.With : r.With.Replace("$", "$$");
-                string R(string x) => r.All ? rx.Replace(x, w) : rx.Replace(x, w, 1);
-                if (r.Where == 0) { var j = Split(R(J(nb, ne)), dir); nb = j.b; ne = j.e; } else if (r.Where == 1) nb = R(nb); else ne = R(ne);
-            }
-            switch (r.Case)
-            {
-                case 1: nb = nb.ToLower(); ne = ne.ToLower(); break; case 2: nb = nb.ToUpper(); ne = ne.ToUpper(); break; case 3: nb = nb.ToLower(); break; case 4: nb = nb.ToUpper(); break;
-                case 5: ne = ne.ToLower(); break; case 6: ne = ne.ToUpper(); break; case 7: nb = Title(nb.ToLower()); break; case 8: nb = nb.Length > 0 ? char.ToUpper(nb[0]) + nb.Substring(1).ToLower() : nb; break;
-            }
-            return J(nb, ne);
-        }
-        public static readonly string[] Cases = { "그대로", "모두 소문자", "모두 대문자", "이름만 소문자", "이름만 대문자", "확장자만 소문자", "확장자만 대문자", "낱말 첫 글자 대문자", "첫 글자만 대문자" };
-        public static string Bad(string n) => n.Length == 0 || n.Trim('.', ' ').Length == 0 ? "빈 이름" : n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? "쓸 수 없는 글자" : n.EndsWith(".") || n.EndsWith(" ") ? "끝에 점 · 빈칸" : Regex.IsMatch(n, @"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", RegexOptions.IgnoreCase) ? "Windows 예약 이름" : null;
+        /// <summary>규칙 하나로 새 이름 (셈은 Ren/Steps.cs)</summary>
+        public static string Apply(Rule r, string name, bool dir, DateTime t, long size, string parent, int index) => Ren.Namer.One(Ren.Namer.Old(r.Name, r.Ext, r.Find, r.With, r.Regex, r.CaseSens, r.All, r.Where, r.Case, r.Start, r.Step, r.Digits), new Ren.Item { Name = name, IsDir = dir, Modified = t, Size = size, Dir = "C:\\" + parent }, index);
+        public static string Bad(string n) => Ren.Names.Bad(n);
 
         /// <summary>바꿀 목록 검사: 줄마다 문제 (없으면 null)</summary>
         public static string[] Check(IList<(string path, string name)> l)

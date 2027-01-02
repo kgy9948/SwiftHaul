@@ -23,12 +23,14 @@ namespace MapNow
             if (j.Spec.Runner != null) return; j.Finished += x =>
             {
                 var t = x.Trace; bool mv = x.Spec.Op == OpKind.Move; string what = I18n.T(mv ? "이동" : "복사") + " · "; if (!t.Any) { if (t.Lost > 0 || t.Full) Block(what + Few(x.Spec.Sources)); return; }
-                long end = Now(); var made = mv ? new List<Top>() : t.Made.ToList(); var pairs = t.Moved.Concat(mv ? t.Made.Select(m => (m.From, m.To)) : new (string, string)[0]).ToList(); var all = made.Select(m => m.To).Concat(pairs.Select(p => p.Item2)).ToList(); var again = x.Spec.Clone(); again.Plan = null; again.Conflict = Conflict.Rename;
+                long end = Now(); var made = mv ? new List<Top>() : t.Made.ToList(); var pairs = t.Moved.Concat(mv ? t.Made.Select(m => (m.From, m.To)) : new (string, string)[0]).ToList(); var all = made.Select(m => m.To).Concat(pairs.Select(p => p.Item2)).ToList(); var again = x.Spec.Clone(); again.Plan = null; again.Again = null; again.Conflict = Conflict.Rename;
                 Push(new UndoItem { Title = what + Few(all), Warn = t.Lost > 0 ? I18n.F("덮어쓴 파일 {0}개는 되돌릴 수 없습니다.", t.Lost) : null, Back = say => made.Count > 0 ? Away(made, end) : MoveAll(pairs.Select(p => (p.Item2, p.Item1)), say), Again = say => made.Count > 0 ? Redo_(again) : MoveAll(pairs, say) });
             };
         }
         static List<string> Redo_(JobSpec s) { var j = new Job(s.Clone()); Engine.Run(j); return j.Failed.Select(f => f.Src + ": " + f.Error).ToList(); }
         public static void Renamed(List<(string from, string to)> l) { if (l.Count > 0) Push(new UndoItem { Title = I18n.T("이름 바꾸기") + " · " + Few(l.Select(x => x.to).ToList()), Back = s => Names(l.Select(x => (x.to, x.from)).Reverse()), Again = s => Names(l) }); }
+        /// <summary>여러 개 이름 바꾸기: 적어 둔 것으로 되돌림</summary>
+        public static void Renamed(MapNow.Ren.Done d) { var c = d.Pairs; if (c == null || c.Count == 0) return; List<string> Do(bool again) { var now = MapNow.Ren.Runner.Past().FirstOrDefault(x => x.Id == d.Id); if (now != null && now.State == (again ? "done" : "undone")) { _did++; return new(); } var bad = MapNow.Ren.Runner.Undo(d, again); _did += c.Count - bad.Count; return bad; } Push(new UndoItem { Title = I18n.T("이름 바꾸기") + " · " + Few(c.Select(x => x.to).ToList()), Back = s => Do(false), Again = s => Do(true) }); }
         public static void Made(string p) { long end = Now(); var t = new List<Top> { new Top { To = p, Dir = Nix.Stat(p) is { IsDir: true } } }; bool dir = t[0].Dir; Push(new UndoItem { Title = I18n.T("새로 만들기") + " · " + Path.GetFileName(p), Back = s => Away(t, end), Again = s => { if (Nix.Stat(p) != null) return new() { I18n.F("이미 있음: {0}", p) }; if (dir) Sys.Mkdir(p, 0x1FF); else Sys.close(Sys.Create(p)); if (!dir) Sys.TryChmod(p, 0x1B6 & ~Nix.Umask); end = Now(); return new(); } }); }
         public static void Trashed(List<(string from, string to)> l)
         {

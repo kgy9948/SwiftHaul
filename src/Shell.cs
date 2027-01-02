@@ -66,6 +66,7 @@ namespace MapNow
                     {
                         Verb(r + @"\shell\01copy", I18n.T("복사할 곳 고르기…"), "--copy-to \"%1\"");
                         Verb(r + @"\shell\02move", I18n.T("이동할 곳 고르기…"), "--move-to \"%1\"");
+                        Verb(r + @"\shell\025rename", I18n.T("이름 여러 개 바꾸기…"), "--rename \"%1\"");
                     }
                     if (root != "*") Verb(r + @"\shell\03paste", I18n.T("이 폴더에 붙여넣기"), "--paste \"%1\"", root == "Drive" ? 0 : 0x20);
                 }
@@ -153,7 +154,7 @@ namespace MapNow
             try
             {
                 using (var m = Registry.CurrentUser.OpenSubKey(Cls + @"*\shell\MapNow")) using (var k = m?.OpenSubKey(@"shell\01copy\command"))
-                    if (k != null && (!((k.GetValue("") as string) ?? "").Contains(Exe) || m.GetValue("MUIVerb") as string != "SwiftHaul")) SetMenu(true);   // 옛 이름이 적힌 메뉴도 새로 씀
+                    if (k != null && (!((k.GetValue("") as string) ?? "").Contains(Exe) || m.GetValue("MUIVerb") as string != "SwiftHaul" || Array.IndexOf(m.OpenSubKey("shell").GetSubKeyNames(), "025rename") < 0)) SetMenu(true);   // 옛 이름이 적힌 메뉴 · 새 항목이 없는 메뉴도 새로 씀
                 if (File.Exists(OldSendTo)) { var t = ShellLink.Target(OldSendTo); if (string.IsNullOrEmpty(t) || !File.Exists(t) || string.Equals(t, Exe, StringComparison.OrdinalIgnoreCase)) { File.Delete(OldSendTo); SetSendTo(true); } }
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"CLSID\" + Clsid + @"\InprocServer32"))
                     if (k != null && !((k.GetValue("") as string) ?? "").Contains("MapNowShell-" + Kit.Version + "-")) SetDll(true);

@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.14.0 (2027-01-02) — 이름 한꺼번에 바꾸기, 여러 개로 붙여넣기 · Rename many at once, paste several copies
+**새로 생긴 것**
+- **이름 여러 개 바꾸기** 창: 여러 개를 고르고 F2 (또는 Ctrl+M). 왼쪽 단추를 누를 때마다 한 단계씩 쌓이고, '지금 이름 → 새 이름' 이 바로 보입니다. 바뀌는 글자는 색으로, 겹치거나 쓸 수 없는 이름은 바꾸기 전에 표시합니다
+  - **단계**: 앞 · 뒤 · 중간에 붙이기, 글자 바꾸기(여러 쌍 · 정규식), 글자 · 괄호 안 · 자리로 지우기, 숫자만 남기기, 번호, 자릿수 맞추기(1 → 001), 대소문자, 빈칸 정리, 빈칸 ↔ 기호, 폴더 이름, 날짜, 확장자, 못 쓰는 글자, %XX 풀기, 맥에서 온 풀린 한글 합치기. 단계는 고치고, 끄고, 차례를 바꾸고, Ctrl+Z 로 되돌립니다
+  - **파일 속 정보**로 이름 짓기: 사진의 찍은 날짜 · 카메라, 영상의 크기 · 길이, 음악의 제목 · 가수 · 트랙
+  - **글로 고치기**: 새 이름을 글처럼 고치거나 엑셀에서 복사한 목록을 붙여넣기, CSV 로 저장 · 열기. 한 줄만 직접 고쳐도 됩니다
+  - 파일 · 폴더를 끌어다 놓기(하위 폴더까지), 이름 · 날짜 · 크기 · 종류순이나 끌어서 정한 순서, 자주 쓰는 단계 저장, 다른 폴더로 옮기거나 복사본으로 만들며 이름 바꾸기
+  - **하나라도 안 되면 모두 그대로**: 서로 맞바꾸는 이름도 되고, 있는 파일을 덮지 않습니다. 앱을 껐다 켠 뒤에도 '지난 기록' 에서 되돌리고, 바꾸다 꺼지면 다음에 켤 때 원래 이름으로 돌아갑니다
+- **여러 개로 붙여넣기** (Ctrl+Shift+V): 복사한 것을 몇 개든 한 번에. 이름 모양(이름 (1) · 이름_001 · 직접 적기)을 미리 보고, 폴더 하나씩에 나눠 담을 수도 있습니다. 큰 파일은 한 번만 읽어 모두에 쓰고, 복제를 지원하는 드라이브(Windows 11 24H2 의 개발자 드라이브)에서는 Windows 가 바로 복제합니다
+- **한 번 더 만들기** (Shift+F5): 바로 옆에 복사본 하나. 누르고 있으면 계속. 여러 개는 오른쪽 클릭 › '복사본 여러 개 만들기'
+- **앞에 복사한 것 붙여넣기** (Ctrl+Alt+V): 최근에 복사한 묶음 여덟 개에서 골라 다시 붙여넣습니다 (켜 있는 동안만 기억)
+- 같은 것을 거듭 붙여넣으면 묻지 않고 번호를 붙인 복사본이 생깁니다. 이름만 같고 내용이 다른 파일은 전처럼 묻습니다. 같은 폴더 안에서 Ctrl 을 누른 채 끌어도 복사본이 됩니다
+- SwiftSearch 결과 · 탐색기 오른쪽 클릭 메뉴 · 알림 영역 아이콘에서도 이름 여러 개 바꾸기. 명령 줄: `rename` · `copies`
+
+**고친 것**
+- **폴더를 제자리에 붙여넣으면 그 폴더 안의 파일이 두 배가 되던 것.** 이제 폴더째 '이름 (2)' 가 생깁니다
+- 번호를 한 칸씩 미는 것처럼 줄줄이 이어진 이름을 수천 개 바꿀 때 아주 느리던 것
+
+**리눅스**
+- 위의 기능이 모두 들어갔습니다. 이름 바꾸기는 왼쪽 메뉴의 화면으로 열립니다. Btrfs · XFS 에서는 복제로 순식간에 복사합니다
+
+---
+**New**
+- **Rename many** window: choose several items and press F2 (or Ctrl+M). Each button on the left adds one step, and "current name → new name" shows at once. Changed letters are coloured; clashes and impossible names are marked before anything happens
+  - **Steps**: add in front, behind or inside, replace (several pairs, regular expressions), remove text, brackets or positions, digits only, numbers, padding (1 → 001), case, tidy spaces, space ↔ sign, folder name, date, extension, forbidden characters, decode %XX, join Korean names that a Mac left split. Steps can be edited, switched off, reordered, and undone with Ctrl+Z
+  - Names from **what is inside the file**: date taken and camera of photos, size and length of videos, title, artist and track of music
+  - **Edit as text**: change the new names as text or paste a list copied from Excel, save and open CSV. Single rows can be edited directly
+  - Drop files and folders (subfolders too), sort by name, date, size or type or drag rows into your own order, save steps you use often, rename while moving to another folder or making copies
+  - **All or nothing**: names can be swapped and existing files are never overwritten. Undo it later under History, even after a restart; if the app is cut off while renaming, the next start puts the old names back
+- **Paste several copies** (Ctrl+Shift+V): any number at once. See the names beforehand (name (1), name_001 or your own pattern), or put each copy into its own folder. Large files are read once and written to all copies; on drives that can clone (Dev Drive with Windows 11 24H2) Windows clones them right away
+- **Duplicate here** (Shift+F5): one copy next to the original; hold it for more. For a number, right-click › Make several copies
+- **Paste something copied earlier** (Ctrl+Alt+V): choose from the last eight sets you copied (kept only while the app runs)
+- Pasting the same thing again makes a numbered copy without asking. A different file with the same name still asks. Dragging with Ctrl inside one folder makes a copy
+- Rename many is also in SwiftSearch results, the File Explorer right-click menu and the tray icon. Command line: `rename`, `copies`
+
+**Fixed**
+- **Pasting a folder into the place it came from doubled the files inside that folder.** Now the whole folder becomes "name (2)"
+- Renaming thousands of files in a chain (such as shifting numbers by one) was very slow
+
+**Linux**
+- All of the above. Renaming opens as a page in the left menu. On Btrfs and XFS copies are instant clones
+
 ## 1.13.0 (2027-01-02) — 무엇이 채우는지 보고, 자리 남기고 옮기기 · See what fills a drive, move folders and leave a link
 **새로 생긴 것**
 - **자리 남기고 옮기기**: 큰 폴더를 다른 드라이브로 옮기고 앞의 자리에는 연결을 남깁니다. 프로그램은 앞의 경로 그대로 쓰고, '공간 › 옮겨 둔 폴더' 에서 언제든 도로 가져옵니다. 다시 읽어 확인하고 양쪽을 견준 뒤에만 원본을 지우며, 도중에 꺼져도 다음에 켤 때 마무리하거나 제자리로 되돌립니다. Windows 폴더 · 문서 같은 특별한 폴더 · OneDrive 폴더는 옮기지 않고 까닭을 알려 줍니다

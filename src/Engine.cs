@@ -45,6 +45,8 @@ namespace MapNow
         /// <summary>엔진 대신 할 일 (압축 · 서버 전송 · 지우기처럼 대기열만 같이 쓰는 작업)</summary>
         public Action<Job> Runner;
         public List<string> Exclude = new List<string>();
+        /// <summary>원본마다 놓을 자리를 이름까지 정함 (여러 개로 붙여넣기 · 새 이름으로 복사). 한 원본이 여러 번 나와도 됨. 있으면 Sources 는 그 원본들, Dest 는 대표 폴더</summary>
+        public List<(string src, string dst)> Pairs;
         /// <summary>미리 정한 할 일 (대상 경로마다). 있으면: 계획과 달라진 자리 · 계획에 없던 겹침은 묻지 않고 둘 다 남김</summary>
         public Dictionary<string, Clash> Plan;
         /// <summary>중단됐던 작업을 이어서 할 때: 처음 시작한 때 (UTC)</summary>
@@ -54,7 +56,9 @@ namespace MapNow
         /// <summary>새로 만든 작업에 붙이는 이름 (화면용)</summary>
         public string Title;
 
-        public JobSpec Clone() { var s = (JobSpec)MemberwiseClone(); s.Sources = new List<string>(Sources); s.Exclude = new List<string>(Exclude); return s; }
+        public JobSpec Clone() { var s = (JobSpec)MemberwiseClone(); s.Sources = new List<string>(Sources); s.Exclude = new List<string>(Exclude); if (Pairs != null) s.Pairs = new List<(string, string)>(Pairs); return s; }
+        /// <summary>자리를 정한 작업: 원본 · 대표 폴더를 채워 만듦</summary>
+        public JobSpec At(List<(string src, string dst)> pairs, string dest) { Pairs = pairs; Sources = pairs.Select(p => p.src).Distinct().ToList(); Dest = dest; Conflict = Conflict.Rename; return this; }
     }
 
     public sealed class FileItem
@@ -66,6 +70,9 @@ namespace MapNow
         public bool Rename;
         /// <summary>방금 만든 빈 대상 폴더 안 → 같은 이름 검사 생략 (CopyFile 이 있으면 실패하게 해서 확인)</summary>
         public bool Fresh;
+        /// <summary>같은 원본의 다른 복사본들: 큰 파일은 한 번 읽어 모두에 씀</summary>
+        internal List<FileItem> Also; /// <summary>몇 번째 복사본인지 (리눅스: 이어진 파일을 복사본끼리는 잇지 않게)</summary>
+        internal int Nth;
         public string Error;
 #if LINUX
         public NowKit.St St;
@@ -124,7 +131,7 @@ namespace MapNow
         public event Action<Job> Finished;
         internal void RaiseFinished() { try { Finished?.Invoke(this); } catch (Exception ex) { Kit.Log("Finished 처리 실패: " + ex.Message); } }
 
-        public string Name => Spec.Title ?? ((Spec.Op == OpKind.Move ? I18n.T("이동") : I18n.T("복사")) + " · " + (Spec.Sources.Count == 1 ? Device.Leaf(Spec.Sources[0]) : I18n.F("{0}개", Spec.Sources.Count)) + " → " + Spec.Dest);
+        public string Name => Spec.Title ?? ((Spec.Op == OpKind.Move ? I18n.T("이동") : I18n.T("복사")) + " · " + (Spec.Sources.Count == 1 ? Device.Leaf(Spec.Sources[0]) : I18n.F("{0}개", Spec.Sources.Count)) + (Spec.Pairs != null && Spec.Pairs.Count > Spec.Sources.Count ? " × " + Spec.Pairs.Count / Spec.Sources.Count : "") + " → " + Spec.Dest);
     }
 
     sealed class ExistsException : Exception { }
@@ -254,6 +261,8 @@ namespace MapNow
             public Conflict? AllChoice;
             public Func<string, bool> Excluded = n => false;
             public bool Fat32;
+            /// <summary>복제(블록을 함께 씀)가 되는 드라이브 안에서의 복사: CopyFile 이 순식간에 하고 공간도 거의 쓰지 않음</summary>
+            public bool Clone;
             public Settle Settle; public Room Room; public long NameOnly; public int FullAsked; public readonly object FullLock = new object(); public string[] Roots; public readonly Stopwatch Looked = new Stopwatch();
             /// <summary>같은 이름의 원본이 여럿이면: 이 작업이 이미 쓴 자리 (서로 덮어쓰지 않게)</summary>
             public System.Collections.Concurrent.ConcurrentDictionary<string, byte> Taken;
@@ -277,7 +286,7 @@ namespace MapNow
                 if (Native.Exists(dest)) throw new IOException(I18n.F("대상이 폴더가 아닙니다: {0}", dest));
                 Directory.CreateDirectory(dest);
             }
-            var srcs = new List<string>();
+            var srcs = new List<string>(); if (s.Pairs != null) { ExecutePairs(job, dest); return; }
             foreach (var raw in s.Sources)
             {
                 string p = Path.GetFullPath(raw);
@@ -308,7 +317,7 @@ namespace MapNow
             }
 
             // ── 같은 볼륨 이동: 통째로 이름 바꾸기 ──
-            var walk = new List<(string src, bool rename)>();
+            var walk = new List<(string src, string[] to, bool rename)>();
             foreach (var p in srcs)
             {
                 if (s.Op == OpKind.Move && Native.SameVolume(p, dest))
@@ -324,10 +333,19 @@ namespace MapNow
                         }
                         Kit.Log("이름 바꾸기 실패, 하나씩 옮김: " + p + " — " + Native.Err(null).Message);
                     }
-                    walk.Add((p, true));   // 이미 있는 폴더에 합치기 → 파일마다 이름 바꾸기
+                    walk.Add((p, new[] { target }, true));   // 이미 있는 폴더에 합치기 → 파일마다 이름 바꾸기
                 }
-                else walk.Add((p, false));
+                else walk.Add((p, new[] { Path.Combine(dest, NameOf(p)) }, false));
             }
+            Work(ctx, walk, srcs, dest);
+        }
+        /// <summary>폴더 · 파일의 이름 (드라이브 자체면 "D_drive")</summary>
+        static string NameOf(string src) { string name = Path.GetFileName(src); return string.IsNullOrEmpty(name) ? (Native.Volume(src).Root ?? "drive").TrimEnd('\\', ':').Replace(":", "") + "_drive" : name; }
+
+        /// <summary>훑으면서 복사 · 옮기기</summary>
+        static void Work(Ctx ctx, List<(string src, string[] to, bool rename)> walk, List<string> srcs, string dest)
+        {
+            var job = ctx.Job; var s = ctx.S;
             if (walk.Count == 0) { job.ScanDone = true; job.Plan = I18n.T("같은 디스크 — 이름만 바꿈"); return; }
 
             var t = ctx.T = Tune(s);
@@ -335,7 +353,7 @@ namespace MapNow
             job.Plan = walk.All(w => w.rename) ? I18n.T("같은 디스크 — 이름만 바꿈") : t.ToString();
             ctx.Q = new BlockingCollection<List<FileItem>>(new ConcurrentQueue<List<FileItem>>(), 20_000);
             if (int.TryParse(Environment.GetEnvironmentVariable("MAPNOW_BATCH"), out int bt) && bt > 0) ctx.Batch = bt;
-            ctx.Big = new SemaphoreSlim(t.BigSlots);
+            ctx.Big = new SemaphoreSlim(t.BigSlots); ctx.Clone = Clones(walk, dest);
             bool copies = !walk.All(w => w.rename); if (copies) { ctx.Roots = walk.Select(w => Native.VolumeRoot(w.src)).Concat(new[] { Native.VolumeRoot(dest) }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(); ctx.Room = new Room { Dest = dest, Walk = walk, Reserve = ReserveOf(s, dest) }; if (s.Op == OpKind.Move) ctx.Settle = new Settle(ctx, dest); if (job.Logged) Unfinished.Begin(job, srcs, dest); }
 
             // ── 훑기 (복사와 동시에) ──
@@ -343,7 +361,7 @@ namespace MapNow
             var swScan = Stopwatch.StartNew();
             var scanner = new Thread(() =>
             {
-                try { foreach (var (p, rn) in walk) Scan(ctx, p, dest, rn); Kit.Log($"훑기 {swScan.Elapsed.TotalSeconds:0.00}초 · 파일 {job.TotalFiles} · 폴더 {ctx.Dirs.Count}"); }
+                try { foreach (var (p, to, rn) in walk) Scan(ctx, p, to, rn); Kit.Log($"훑기 {swScan.Elapsed.TotalSeconds:0.00}초 · 파일 {job.TotalFiles} · 폴더 {ctx.Dirs.Count}"); }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { scanErr = ex; }
                 finally { job.ScanDone = true; ctx.Q.CompleteAdding(); }
@@ -407,44 +425,43 @@ namespace MapNow
         static readonly bool UseCopyFile = Environment.GetEnvironmentVariable("MAPNOW_COPYFILE") == "1";   // 시험용: 큰 파일도 CopyFile
 
         // ═══════════ 훑기 ═══════════
-        static void Scan(Ctx c, string src, string destDir, bool rename)
+        static void Scan(Ctx c, string src, string[] tops, bool rename)
         {
-            var job = c.Job;
-            string name = Path.GetFileName(src);
-            if (string.IsNullOrEmpty(name)) name = (Native.Volume(src).Root ?? "drive").TrimEnd('\\', ':').Replace(":", "") + "_drive";
-            string dst = Path.Combine(destDir, name);
+            var job = c.Job; string dst = tops[0];
             if (!Native.IsDir(src))
             {
                 var d = FindOne(src);
-                Add(c, d, src, dst, rename);
+                Add(c, d, src, tops, rename);
                 return;
             }
             // 폴더 자체
             var root = FindOne(src); if (c.S.Op == OpKind.Move && Native.IsLink(root)) { lock (job.Failed) job.Failed.Add(new FileItem { Src = src, Dst = dst, Error = I18n.T("다른 폴더를 가리키는 연결(정션 · 심볼릭 링크)이라 옮기지 않았습니다 — 안의 것을 옮기려면 가리키는 폴더에서 해 주세요.") }); return; }
-            if (!EnsureDir(c, src, dst, root, out bool rootFresh)) return;
-            var stack = new Stack<(string s, string d, bool fresh)>();
-            stack.Push((src, dst, rootFresh));
+            // 폴더를 제자리에 복사 = 폴더째 새 이름으로 (안의 파일을 그 폴더 안에 또 만들지 않음). 자리를 정한 작업에서 그새 같은 이름이 생겼어도 새 이름으로
+            tops = tops.Select(x => string.Equals(src, x, StringComparison.OrdinalIgnoreCase) && !rename || c.S.Pairs != null && c.S.Again == null && Native.Exists(x) ? c.Free(x) : x).ToArray();
+            if (!Dirs(c, src, tops, root, out tops, out bool rootFresh)) return;
+            var stack = new Stack<(string s, string[] d, bool fresh)>();
+            stack.Push((src, tops, rootFresh));
             while (stack.Count > 0)
             {
                 job.Wait();
-                var (sd, dd, fresh) = stack.Pop();
+                var (sd, ds, fresh) = stack.Pop(); string dd = ds[0];
                 if (c.S.Op == OpKind.Move) c.SrcDirs.Add(sd);
                 HashSet<string> keep = null;
                 if (c.S.Mirror) lock (c.Keep) if (!c.Keep.TryGetValue(dd, out keep)) c.Keep[dd] = keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 List<Native.WIN32_FIND_DATA> items;
                 try { items = Native.List(sd).ToList(); }
                 catch (Exception ex) { c.Torn = true; lock (job.Failed) job.Failed.Add(new FileItem { Src = sd, Dst = dd, Error = ex.Message }); continue; }
-                var subs = new List<(string, string, bool)>();
+                var subs = new List<(string, string[], bool)>();
                 var pend = new List<FileItem>();
                 foreach (var d in items)
                 {
                     keep?.Add(d.Name);   // 뺀 항목도 미러 정리에서 지우지 않음
                     if (c.Excluded(d.Name)) continue;
-                    string s2 = sd.TrimEnd('\\') + "\\" + d.Name, d2 = dd.TrimEnd('\\') + "\\" + d.Name;
+                    string s2 = sd.TrimEnd('\\') + "\\" + d.Name; var d2 = ds.Length == 1 ? new[] { dd.TrimEnd('\\') + "\\" + d.Name } : Array.ConvertAll(ds, x => x.TrimEnd('\\') + "\\" + d.Name);
                     if ((d.Attr & Native.A_DIR) != 0)
                     {
                         if (Native.IsLink(d)) { lock (job.Notes) job.Notes.Add(I18n.F("연결 폴더(정션 · 심볼릭 링크)는 따라가지 않고 건너뜀: {0}", s2)); continue; }
-                        if (EnsureDir(c, s2, d2, d, out bool f2)) subs.Add((s2, d2, f2));
+                        if (Dirs(c, s2, d2, d, out d2, out bool f2)) subs.Add((s2, d2, f2));
                     }
                     else Add(c, d, s2, d2, rename, fresh, pend);
                 }
@@ -467,7 +484,8 @@ namespace MapNow
             return d;
         }
 
-        static bool EnsureDir(Ctx c, string src, string dst, Native.WIN32_FIND_DATA d) => EnsureDir(c, src, dst, d, out _);
+        /// <summary>복사본마다 폴더를 만듦. 만들지 못한 복사본은 뺌</summary>
+        static bool Dirs(Ctx c, string src, string[] dst, Native.WIN32_FIND_DATA d, out string[] ok, out bool fresh) { if (dst.Length == 1) { ok = dst; return EnsureDir(c, src, dst[0], d, out fresh); } var l = new List<string>(); fresh = true; foreach (var x in dst) if (EnsureDir(c, src, x, d, out bool f)) { l.Add(x); fresh &= f; } ok = l.ToArray(); return ok.Length > 0; }
         static bool EnsureDir(Ctx c, string src, string dst, Native.WIN32_FIND_DATA d, out bool fresh)
         {
             fresh = false;
@@ -500,11 +518,17 @@ namespace MapNow
 
         // 같은 폴더의 파일은 묶어서 한 작업자에게: 여러 작업자가 한 폴더에 동시에 만들면 NTFS 폴더 잠금을 서로 기다려 느려짐
         // (작업자 수를 늘릴수록 오히려 느려지던 원인). 큰 파일은 따로 — 파이프라인이 알아서 빠름.
-        static void Add(Ctx c, Native.WIN32_FIND_DATA d, string src, string dst, bool rename, bool fresh = false, List<FileItem> pend = null)
+        static void Add(Ctx c, Native.WIN32_FIND_DATA d, string src, string[] tops, bool rename, bool fresh = false, List<FileItem> pend = null)
         {
+            if (tops.Length > 1)
+            {
+                var all = tops.Select(x => new FileItem { Src = src, Dst = x, Size = ((long)d.SizeHigh << 32) | d.SizeLow, Attr = d.Attr, Created = d.Created, Accessed = d.Accessed, Written = d.Written, Fresh = fresh }).ToList(); Interlocked.Add(ref c.Job.TotalFiles, all.Count); Interlocked.Add(ref c.Job.TotalBytes, all[0].Size * all.Count); if (c.Clone) Interlocked.Add(ref c.NameOnly, all[0].Size * all.Count);
+                if (all[0].Size >= BigFile) { all[0].Also = all.GetRange(1, all.Count - 1); c.Q.Add(new List<FileItem> { all[0] }, c.Job.Cts.Token); return; } if (pend == null) { c.Q.Add(all, c.Job.Cts.Token); return; } pend.AddRange(all); if (pend.Count >= c.Batch) Flush(c, pend); return;
+            }
+            string dst = tops[0];
             var it = new FileItem { Src = src, Dst = dst, Size = ((long)d.SizeHigh << 32) | d.SizeLow, Attr = d.Attr, Created = d.Created, Accessed = d.Accessed, Written = d.Written, Rename = rename, Fresh = fresh && !rename };
             Interlocked.Increment(ref c.Job.TotalFiles);
-            Interlocked.Add(ref c.Job.TotalBytes, it.Size); if (rename) Interlocked.Add(ref c.NameOnly, it.Size);
+            Interlocked.Add(ref c.Job.TotalBytes, it.Size); if (rename || c.Clone) Interlocked.Add(ref c.NameOnly, it.Size);
             if (pend == null || it.Size >= BigFile) { c.Q.Add(new List<FileItem> { it }, c.Job.Cts.Token); return; }
             pend.Add(it);
             if (pend.Count >= c.Batch) Flush(c, pend);
@@ -523,7 +547,7 @@ namespace MapNow
         {
             var job = c.Job;
             job.Wait();
-            job.Current = it.Src;
+            job.Current = it.Src; if (it.Also != null) { var all = it.Also; it.Also = null; if (!Fan(c, it, all)) { Process(c, it, buf); foreach (var x in all) Process(c, x, buf); } return; }
             string dst = it.Dst;
             long counted = 0; bool over = false;
             // 원본과 대상이 같은 파일 (같은 폴더에 복사) → 이름 바꾸기
@@ -568,7 +592,7 @@ namespace MapNow
                     }
                     Gate(c, it); if (FaultHook != null && FaultHook(dst) is int fk && fk != 0) throw Native.Err(I18n.T("쓰기 실패"), dst, fk);
                     if (mv && !Native.Stat(it.Src, out was)) throw Native.Err(I18n.T("원본을 열지 못함"), it.Src);
-                    if (it.Size >= BigFile && (it.Attr & (Native.A_ENCRYPTED | Native.A_REPARSE)) == 0 && !UseCopyFile)
+                    if (it.Size >= BigFile && (it.Attr & (Native.A_ENCRYPTED | Native.A_REPARSE)) == 0 && !UseCopyFile && !c.Clone)
                     {
                         c.Big.Wait(job.Cts.Token);
                         try { CopyBig(c, it, ref dst, over, ref counted, c.T.NoBuf); }
