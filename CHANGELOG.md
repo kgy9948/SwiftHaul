@@ -1,5 +1,14 @@
 # Changelog
 
+
+## 1.14.1
+
+새 앱 아이콘을 적용했습니다. 기기별 표시와 설치 동작은 추가 확인이 필요합니다.
+
+---
+
+Updated app artwork. Installation and device-specific behavior need further verification.
+
 ## 1.14.0 (2027-01-02) — 이름 한꺼번에 바꾸기, 여러 개로 붙여넣기 · Rename many at once, paste several copies
 **새로 생긴 것**
 - **이름 여러 개 바꾸기** 창: 여러 개를 고르고 F2 (또는 Ctrl+M). 왼쪽 단추를 누를 때마다 한 단계씩 쌓이고, '지금 이름 → 새 이름' 이 바로 보입니다. 바뀌는 글자는 색으로, 겹치거나 쓸 수 없는 이름은 바꾸기 전에 표시합니다
